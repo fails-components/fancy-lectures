@@ -52,7 +52,7 @@ export default defineConfig(() => {
         port: 1001,
         host: 'localhost'
       },
-      allowedHosts: ['.ngrok.app'],
+      allowedHosts: ['.ngrok.app', '.trycloudflare.com'],
       watch: {
         ignored: [
           '!**/node_modules/@fails-components/data/**',

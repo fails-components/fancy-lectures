@@ -103,7 +103,7 @@ export default defineConfig(() => {
         port: 3000,
         host: 'localhost'
       },
-      allowedHosts: ['.ngrok.app'],
+      allowedHosts: ['.ngrok.app', '.trycloudflare.com'],
       watch: {
         ignored: [
           '!**/node_modules/@fails-components/avcomponents/**',
