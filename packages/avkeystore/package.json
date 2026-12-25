@@ -8,10 +8,22 @@
     "type": "git",
     "url": "git+https://github.com/fails-components/fancy-lectures.git"
   },
-  "main": "src/keystore.js",
-  "module": "src/keystore.js",
+  "main": "dist/keystore.js",
+  "module": "dist/keystore.js",
+  "types": "dist/keystore.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/keystore.d.ts",
+      "development": "./src/keystore.ts",
+      "import": "./dist/keystore.js",
+      "default": "./dist/keystore.js"
+    }
+  },
   "files": [
-    "src/config.js",
+    "src/keystore.ts",
+    "dist/keystore.d.ts",
+    "dist/keystore.d.ts.map",
+    "dist/keystore.js",
     "failslogo.svg",
     "failslogolicensereadme.txt"
   ],
@@ -20,6 +32,8 @@
     "node": ">=20"
   },
   "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
     "test": "run-s  test:lint",
     "test:lint": "eslint ."
   },

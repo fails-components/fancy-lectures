@@ -17,6 +17,7 @@
   "exclude": ["**/node_modules", "**/dist", "docs"],
   "references": [
     { "path": "./packages/assets" },
+    { "path": "./packages/avkeystore" },
     { "path": "./packages/commonhandler" },
     { "path": "./packages/config" },
     { "path": "./packages/data" },

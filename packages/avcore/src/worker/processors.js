@@ -1,4 +1,4 @@
-import { KeyStore } from '@fails-components/avkeystore/src/keystore.js'
+import { KeyStore } from '@fails-components/avkeystore'
 import {
   AVAudioDecoder,
   AVAudioEncoder,

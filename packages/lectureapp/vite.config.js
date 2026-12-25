@@ -25,7 +25,10 @@ export default defineConfig(() => {
           '../avcomponents/'
         ),
         '@fails-components/avcore': path.resolve(dirname, '../avcore/'),
-        '@fails-components/avkeystore': path.resolve(dirname, '../avkeystore/'),
+        '@fails-components/avkeystore': path.resolve(
+          dirname,
+          '../avkeystore/src/keystore.ts'
+        ),
         '@fails-components/avreactwidgets': path.resolve(
           dirname,
           '../avreactwidgets/'

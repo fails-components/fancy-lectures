@@ -16,41 +16,55 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
+export interface IncomingKeyObject {
+  keynum: number
+  keyE2E: CryptoKey
+  keyRec: CryptoKey
+  exptime: number
+}
+
+export interface KeyInfo {
+  e2e: CryptoKey
+  rec: CryptoKey
+  exptime: number
+}
+
 export class KeyStore {
-  static instance = null
-  constructor(/* args */) {
-    this.keys = {}
-    this.keysprom = {}
-    this.keysres = {}
-    this.keysrej = {}
-    this.curkeyid = new Promise((resolve) => {
-      this.curkeyidres = resolve
-    })
+  private static instance: KeyStore | null = null
+  private keys: Map<number, KeyInfo>
+  private keysprom: Map<number, PromiseWithResolvers<KeyInfo>>
+  private curkeyid: Promise<number>
+  private curkeyidres?: (value: number) => void
+
+  constructor() {
+    this.keys = new Map()
+    this.keysprom = new Map()
+    const { promise, resolve } = Promise.withResolvers<number>()
+    this.curkeyid = promise
+    this.curkeyidres = resolve
   }
 
-  static getKeyStore() {
+  static getKeyStore(): KeyStore {
     if (!KeyStore.instance) KeyStore.instance = new KeyStore()
     return KeyStore.instance
   }
 
-  incomingKey(keyobj) {
+  incomingKey(keyobj: IncomingKeyObject): void {
     const keyid = keyobj.keynum & 0xff
-    this.keys[keyid] = {
+    const keyinfo: KeyInfo = {
       e2e: keyobj.keyE2E,
       rec: keyobj.keyRec,
       exptime: keyobj.exptime
     }
-    if (this.keysprom[keyid]) {
-      delete this.keysprom[keyid]
-      if (this.keysres[keyid]) {
-        this.keysres[keyid](this.keys[keyid])
-        delete this.keysres[keyid]
-        delete this.keysrej[keyid]
-      }
+    this.keys.set(keyid, keyinfo)
+    const pending = this.keysprom.get(keyid)
+    if (pending) {
+      this.keysprom.delete(keyid)
+      pending.resolve(keyinfo)
     }
     // now we reject pending promises for other keyids
-    for (const wkeyid in this.keysrej) {
-      this.keysrej[wkeyid](
+    for (const [wkeyid, otherPending] of this.keysprom) {
+      otherPending.reject(
         new Error(
           'Decryption key not arrived. Other key arrived instead key ' +
             wkeyid +
@@ -58,8 +72,7 @@ export class KeyStore {
             keyid
         )
       ) // should prevent blocking decrypter
-      delete this.keysres[wkeyid]
-      delete this.keysrej[wkeyid]
+      this.keysprom.delete(wkeyid)
     }
     if (this.curkeyidres) {
       this.curkeyidres(keyid)
@@ -67,28 +80,26 @@ export class KeyStore {
     }
     this.curkeyid = Promise.resolve(keyid)
 
-    const now = Date.now()
+    const now = Date.now() / 1000
     // we also purge expired keys
-    for (const kid in this.keys) {
-      if (this.keys[kid].exptime > now) delete this.keys[kid]
+    for (const [kid, val] of this.keys) {
+      if (val.exptime < now) this.keys.delete(kid)
     }
   }
 
-  getCurKeyId() {
+  getCurKeyId(): Promise<number> {
     return this.curkeyid
   }
 
-  async getKey(keynum) {
-    let keyinfo = this.keys[keynum]
+  async getKey(keynum: number): Promise<KeyInfo> {
+    let keyinfo = this.keys.get(keynum)
     if (!keyinfo) {
-      let keyprom = this.keysprom[keynum]
-      if (!keyprom)
-        keyprom = this.keysprom[keynum] = new Promise((resolve, reject) => {
-          this.keysres[keynum] = resolve
-          this.keysrej[keynum] = reject
-        })
-      keyprom = await keyprom
-      keyinfo = this.keys[keynum]
+      let keyprom = this.keysprom.get(keynum)
+      if (!keyprom) {
+        keyprom = Promise.withResolvers<KeyInfo>()
+        this.keysprom.set(keynum, keyprom)
+      }
+      keyinfo = await keyprom.promise
     }
     return keyinfo
   }
