@@ -15,12 +15,12 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-import { AVTransport } from './transport.js'
-import { AVWorker } from './avworker.js'
+import { AVTransport } from './transport.ts'
+import { AVWorker } from './avworker.ts'
 
 console.log('AVWorker before startConnection')
 
-let avworker
+let avworker: AVWorker | undefined
 new AVTransport({
   cb: async () => {
     if (avworker) return await avworker.getTransportInfo()

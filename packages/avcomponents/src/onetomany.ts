@@ -37,7 +37,7 @@ export interface AVOneToManyOptions<
 export interface AVOneFrameToManyScalerOptions<
   OutputKey extends AVTransformOutputKey = AVTransformOutputKey
 > extends AVOneToManyOptions<OutputKey> {
-  outputwidth: Record<OutputKey, number>
+  outputwidth: Partial<Record<OutputKey, number>>
 }
 
 export interface ChangeBackgroundRemoverOptions extends BackgroundRemoverConfigOptions {
@@ -69,7 +69,7 @@ export abstract class AVOneToMany<
 export class AVOneFrameToManyScaler<
   OutputKey extends AVTransformOutputKey = AVTransformOutputKey
 > extends AVOneToMany<VideoFrame, VideoFrame, OutputKey> {
-  private outputwidth: Record<OutputKey, number>
+  private outputwidth: Partial<Record<OutputKey, number>>
   private off: boolean
   private backgroundOff: boolean
   private backgroundRemover?: BackgroundRemoverCallback
@@ -148,7 +148,11 @@ export class AVOneFrameToManyScaler<
         continue // outlevel seems to be suspended
 
       // ok now we do the math and scale the frame
-      const targetwidth = Math.min(this.outputwidth[out], frame.displayWidth)
+      const outwidth = this.outputwidth[out]
+      if (outwidth === undefined) {
+        throw new Error('Missing outputwidth for output ' + String(out))
+      }
+      const targetwidth = Math.min(outwidth, frame.displayWidth)
 
       resframe[out] = new VideoFrame(frame, {
         visibleRect,

@@ -17,6 +17,7 @@
 */
 
 export {
+  AVDecoder,
   AVVideoEncoder,
   AVVideoDecoder,
   AVAudioEncoder,

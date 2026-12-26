@@ -19,6 +19,7 @@
     { "path": "./packages/assets" },
     { "path": "./packages/avkeystore" },
     { "path": "./packages/avcomponents" },
+    { "path": "./packages/avcore" },
     { "path": "./packages/commonhandler" },
     { "path": "./packages/config" },
     { "path": "./packages/data" },

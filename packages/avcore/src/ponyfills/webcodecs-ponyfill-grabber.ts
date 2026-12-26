@@ -16,29 +16,32 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-/* global AudioWorkletProcessor, registerProcessor */
+/* global AudioWorkletProcessor, registerProcessor, sampleRate, currentTime, AudioDataInit */
 
 export class BufferGrabber extends AudioWorkletProcessor {
-  static framelength = 480
+  static readonly framelength = 480
 
-  process(inputs /*, outputs, parameters*/) {
+  private curout?: Float32Array<ArrayBuffer>
+  private curoutoffset?: number
+  private curoutobj?: AudioDataInit
+
+  process(inputs: Float32Array[][]): boolean {
     // if (!this.startnow) this.startnow = now
     // now -= this.startnow
+    if (!inputs[0] || !inputs[0][0]) return true
     let srcoffset = 0
     while (srcoffset !== inputs[0][0].length) {
-      const numberOfChannels = inputs.length
-      if (!this.curout) {
+      const numberOfChannels = inputs[0].length
+      if (!this.curout || this.curoutoffset === undefined || !this.curoutobj) {
         this.curout = new Float32Array(
           inputs[0].length * BufferGrabber.framelength
         )
         this.curoutoffset = 0
         this.curoutobj = {
           format: 'f32-planar',
-          // eslint-disable-next-line no-undef
           sampleRate,
           numberOfFrames: BufferGrabber.framelength,
           numberOfChannels,
-          // eslint-disable-next-line no-undef
           timestamp: Math.floor(currentTime * 1000 * 1000), // should be adjusted?
           data: this.curout
         }

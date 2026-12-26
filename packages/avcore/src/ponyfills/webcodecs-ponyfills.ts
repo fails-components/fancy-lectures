@@ -17,10 +17,18 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-let AudioData
-let encoderPoly
+/* global AudioDataInit, VideoFrameCallbackMetadata, DOMHighResTimeStamp */
 
-const loadPolyfills = async () => {
+declare global {
+  interface AudioContextOptions {
+    sinkId?: string | { type: 'none' }
+  }
+}
+
+let AudioData: typeof globalThis.AudioData | undefined
+let encoderPoly = false
+
+const loadPolyfills = async (): Promise<void> => {
   if (!('AudioData' in globalThis)) {
     encoderPoly = true
   } else {
@@ -29,7 +37,8 @@ const loadPolyfills = async () => {
   if (encoderPoly) {
     const LibAVWebCodecs = await import('libavjs-webcodecs-polyfill')
     if (encoderPoly) {
-      AudioData = LibAVWebCodecs.AudioData
+      AudioData =
+        LibAVWebCodecs.AudioData as unknown as typeof globalThis.AudioData
     }
   }
 }
@@ -38,8 +47,48 @@ loadPolyfills().catch((error) => {
   console.log('Problem loading AV polyfills', error)
 })
 
+export interface MediaStreamTrackProcessorOptions {
+  track: MediaStreamTrack
+  maxBufferSize?: number
+  createVideoElement?: () => HTMLVideoElement
+}
+
+type VideoFrameMetadata = Pick<
+  VideoFrameCallbackMetadata,
+  'presentationTime' | 'width' | 'height'
+>
+
+type VideoFrameCallback = (
+  now: DOMHighResTimeStamp,
+  metadata: VideoFrameMetadata
+) => void
+
+interface EnqueueVideoOptions {
+  now?: DOMHighResTimeStamp
+  metadata: VideoFrameMetadata
+}
+
 export class MediaStreamTrackProcessor {
-  constructor({ track, maxBufferSize, createVideoElement }) {
+  private _track: MediaStreamTrack
+  private _maxBufferSize: number
+  private _createVideoElement: () => HTMLVideoElement
+  private _readable: ReadableStream<VideoFrame | AudioData>
+  private readonly _isPolyfill: boolean = true
+  private _useTimeDelay = false
+  private streamController?: ReadableStreamDefaultController<
+    VideoFrame | AudioData
+  >
+  private ac?: AudioContext
+  private tracknode?: MediaStreamAudioSourceNode
+  private workletnode?: AudioWorkletNode
+  private videoele?: HTMLVideoElement
+  private rvfcHandle?: number
+
+  constructor({
+    track,
+    maxBufferSize,
+    createVideoElement
+  }: MediaStreamTrackProcessorOptions) {
     // customDocument can be used in a worker, it should allow to create a video element
     this._track = track
     this._maxBufferSize = maxBufferSize || 10
@@ -48,15 +97,21 @@ export class MediaStreamTrackProcessor {
       (() => {
         return document.createElement('video')
       })
-    if (track.kind === 'video') this._setupVideo()
-    else if (track.kind === 'audio') this._setupAudio()
-    this.outputQueue = []
-    this.isPolyfill = true
-    this._useTimeDelay = false
+    if (track.kind === 'video') this._readable = this._setupVideo()
+    else if (track.kind === 'audio') this._readable = this._setupAudio()
+    else throw new Error(`Unsupported track kind: ${track.kind}`)
   }
 
-  _setupAudio() {
-    this.readable = new ReadableStream({
+  get readable(): ReadableStream<VideoFrame | AudioData> {
+    return this._readable
+  }
+
+  get isPolyfill(): boolean {
+    return this._isPolyfill
+  }
+
+  private _setupAudio(): ReadableStream<VideoFrame | AudioData> {
+    return new ReadableStream<VideoFrame | AudioData>({
       start: async (controller) => {
         this.streamController = controller
         this.ac = new AudioContext({
@@ -67,24 +122,23 @@ export class MediaStreamTrackProcessor {
         const stream = new MediaStream([this._track])
         this.tracknode = this.ac.createMediaStreamSource(stream)
         await this.ac.audioWorklet.addModule(
-          new URL('./webcodecs-ponyfill-grabber.js', import.meta.url)
+          new URL('./webcodecs-ponyfill-grabber.ts', import.meta.url)
         )
         this.workletnode = new AudioWorkletNode(this.ac, 'BufferGrabber', {
           numberOfInputs: 1,
           numberOfOutputs: 0,
-          processorOptions: {
-            /* pass this to the worklet */
-          }
+          processorOptions: {/* pass this to the worklet */}
         })
-        this.workletnode.port.onmessage = (message) => {
+        this.workletnode.port.onmessage = (
+          message: MessageEvent<AudioDataInit>
+        ) => {
           this._enqueueAudio(message.data)
         }
         this.tracknode.connect(this.workletnode)
       },
       pull: async (/*controller*/) => {},
-      cancel: (reason) => {
-        if (this.queueEmptyRej) this.queueEmptyRej(reason)
-        this.ac.close().catch((error) => {
+      cancel: () => {
+        this.ac?.close().catch((error) => {
           console.log(
             'MediaStreamTrackProcessor: Problem closing AudioContext',
             error
@@ -94,35 +148,43 @@ export class MediaStreamTrackProcessor {
     })
   }
 
-  _requestVideoCallback(videoCallback) {
+  private _requestVideoCallback(videoCallback: VideoFrameCallback): void {
+    if (!this.videoele) {
+      throw new Error('Video element not initialized')
+    }
+    const videoele = this.videoele
     if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
-      this.rvfcHandle = this.videoele.requestVideoFrameCallback(videoCallback)
+      this.rvfcHandle = videoele.requestVideoFrameCallback(videoCallback)
     } else {
       // assumes getVideoPlaybackquality
-      let oldqual = this.videoele?.getVideoPlaybackQuality()
-      const oldtime = document.timeline.currentTime // 1 s delay
-      const animHelper = (now) => {
-        const newqual = this.videoele?.getVideoPlaybackQuality()
+      let oldqual = videoele.getVideoPlaybackQuality()
+      const rawTime = document.timeline.currentTime // 1 s delay
+      const oldtime =
+        typeof rawTime === 'number'
+          ? rawTime
+          : (rawTime?.to('ms').value ?? performance.now())
+      const animHelper = (now: DOMHighResTimeStamp) => {
+        const newqual = videoele.getVideoPlaybackQuality()
         // enable fall back mode for firefox
         if (
           !this._useTimeDelay &&
-          newqual?.totalVideoFrames === 0 /* Firefox !!! */ &&
+          newqual.totalVideoFrames === 0 /* Firefox !!! */ &&
           now - oldtime > 40 + 1000
         ) {
           this._useTimeDelay = true
         }
         if (
-          newqual?.totalVideoFrames - newqual?.droppedVideoFrames >
-            oldqual?.totalVideoFrames - oldqual?.droppedVideoFrames ||
-          (newqual?.totalVideoFrames === 0 /* Firefox !!! */ &&
+          newqual.totalVideoFrames - newqual.droppedVideoFrames >
+            oldqual.totalVideoFrames - oldqual.droppedVideoFrames ||
+          (newqual.totalVideoFrames === 0 /* Firefox !!! */ &&
             now - oldtime > 40 &&
             this._useTimeDelay)
         ) {
           // done submit
           videoCallback(now, {
             presentationTime: now,
-            width: this.videoele.videoWidth,
-            height: this.videoele.videoHeight
+            width: videoele.videoWidth,
+            height: videoele.videoHeight
           })
           oldqual = newqual
           // oldtime = now
@@ -134,8 +196,11 @@ export class MediaStreamTrackProcessor {
     }
   }
 
-  _setupVideo() {
-    const videoCallback = (now, metadata) => {
+  private _setupVideo(): ReadableStream<VideoFrame | AudioData> {
+    const videoCallback: VideoFrameCallback = (now, metadata) => {
+      if (!this.streamController) {
+        throw new Error('Stream controller not initialized')
+      }
       if (
         this.streamController.desiredSize != null &&
         this.streamController.desiredSize >= 0
@@ -144,7 +209,7 @@ export class MediaStreamTrackProcessor {
         this._requestVideoCallback(videoCallback)
       } else delete this.rvfcHandle
     }
-    this.readable = new ReadableStream({
+    return new ReadableStream<VideoFrame | AudioData>({
       start: async (controller) => {
         this.streamController = controller
         this.videoele = this._createVideoElement()
@@ -158,21 +223,37 @@ export class MediaStreamTrackProcessor {
         if (!this.rvfcHandle) this._requestVideoCallback(videoCallback)
       },
       cancel: async (/*reason*/) => {
-        await this.videoele.pause()
-        if ('cancelVideoFrameCallback' in HTMLVideoElement.prototype) {
-          this.videoele.cancelVideoFrameCallback(this.videoele.rvfcHandle)
+        if (this.videoele) {
+          this.videoele.pause()
+          if (this.rvfcHandle !== undefined) {
+            if ('cancelVideoFrameCallback' in HTMLVideoElement.prototype) {
+              this.videoele.cancelVideoFrameCallback(this.rvfcHandle)
+            } else {
+              cancelAnimationFrame(this.rvfcHandle)
+            }
+            delete this.rvfcHandle
+          }
         }
       }
     })
   }
 
-  _enqueueAudio(chunk) {
+  private _enqueueAudio(chunk: AudioDataInit): void {
     // console.log('Audio chunk', chunk)
+    if (!AudioData) {
+      throw new Error('AudioData is not loaded')
+    }
+    if (!this.streamController) {
+      throw new Error('Stream controller not initialized')
+    }
     this.streamController.enqueue(new AudioData(chunk))
   }
 
-  _enqueueVideo({ /*now, */ metadata }) {
+  private _enqueueVideo({ /*now, */ metadata }: EnqueueVideoOptions): void {
     // console.log('SETUP video enqueue', now, metadata)
+    if (!this.videoele || !this.streamController) {
+      throw new Error('Video element or stream controller not initialized')
+    }
     try {
       const frame = new VideoFrame(this.videoele, {
         timestamp: Math.floor(metadata.presentationTime * 1000),

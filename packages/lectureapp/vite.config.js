@@ -22,9 +22,12 @@ export default defineConfig(() => {
       alias: {
         '@fails-components/avcomponents': path.resolve(
           dirname,
-          '../avcomponents/'
+          '../avcomponents/src/index.ts'
         ),
-        '@fails-components/avcore': path.resolve(dirname, '../avcore/'),
+        '@fails-components/avcore': path.resolve(
+          dirname,
+          '../avcore/src/interface.ts'
+        ),
         '@fails-components/avkeystore': path.resolve(
           dirname,
           '../avkeystore/src/keystore.ts'

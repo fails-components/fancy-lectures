@@ -8,10 +8,22 @@
     "type": "git",
     "url": "git+https://github.com/fails-components/fancy-lectures.git"
   },
-  "main": "src/interface.js",
-  "module": "src/interface.js",
+  "main": "dist/interface.js",
+  "module": "dist/interface.js",
+  "types": "dist/interface.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/interface.d.ts",
+      "development": "./src/interface.ts",
+      "import": "./dist/interface.js",
+      "default": "./dist/interface.js"
+    }
+  },
   "files": [
-    "src/**/*.js",
+    "src/**/*.ts",
+    "dist/**/*.js",
+    "dist/**/*.d.ts",
+    "dist/**/*.d.ts.map",
     "failslogo.svg",
     "failslogolicensereadme.txt"
   ],
@@ -23,9 +35,13 @@
     "@fails-components/avcomponents": "^2.0.0",
     "@fails-components/avkeystore": "^2.0.0",
     "@fails-components/webtransport": "^1.6.4",
-    "bson": "^7.2.0"
+    "bson": "^7.2.0",
+    "color": "^5.0.3",
+    "libavjs-webcodecs-polyfill": "^0.4.4"
   },
   "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
     "test": "run-s  test:lint",
     "test:lint": "eslint ."
   },

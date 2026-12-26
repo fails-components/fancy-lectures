@@ -18,14 +18,51 @@
 */
 import {
   WebTransportPolyfill,
-  WebTransportPonyfill
+  WebTransportPonyfill,
+  type WebTransportHash,
+  type WebTransportReliabilityMode
 } from '@fails-components/webtransport'
 import { serialize as BSONserialize } from 'bson'
 
-export class AVTransport {
-  static interf = null
+export interface AVTransportHostInfo {
+  url: string
+  wsurl?: string
+  spki: string
+  token: string
+}
 
-  constructor(args) {
+export type AVTransportHostInfoCallback =
+  () => Promise<AVTransportHostInfo | null>
+
+export type AVTransportReliabilityType = Exclude<
+  WebTransportReliabilityMode,
+  'pending'
+>
+
+export interface AVTransportStatus {
+  status: 'connecting' | 'authenticating' | 'connected' | 'closed' | 'failed'
+  type?: AVTransportReliabilityType
+}
+
+export type AVTransportStatusCallback = (state: AVTransportStatus) => void
+
+export interface AVTransportOptions {
+  cb: AVTransportHostInfoCallback
+  status?: AVTransportStatusCallback
+}
+
+type WebTransportInstance =
+  WebTransport | WebTransportPolyfill | WebTransportPonyfill
+
+export class AVTransport {
+  private static interf: AVTransport | null = null
+
+  private hostinfocb: AVTransportHostInfoCallback
+  private statuscb: AVTransportStatusCallback | undefined
+  private transport: WebTransportInstance | undefined
+  private connected: PromiseWithResolvers<void>
+
+  constructor(args: AVTransportOptions) {
     if (AVTransport.interf !== null)
       throw new Error('AVTransport already created')
     AVTransport.interf = this
@@ -33,17 +70,14 @@ export class AVTransport {
     this.hostinfocb = args.cb
     this.statuscb = args.status
 
-    this.connected = new Promise((resolve, reject) => {
-      this.connectedres = resolve
-      this.connectedrej = reject
-    })
+    this.connected = Promise.withResolvers<void>()
   }
 
-  static getInterface() {
+  static getInterface(): AVTransport | null {
     return AVTransport.interf
   }
 
-  forceReconnect() {
+  forceReconnect(): void {
     try {
       if (this.transport)
         this.transport.close({
@@ -55,15 +89,15 @@ export class AVTransport {
     }
   }
 
-  async startConnection() {
+  async startConnection(): Promise<void> {
     try {
       console.log('startconnection')
-      const forcewebsocket = false // for debugging set to true
-      const preventwebsocket = false // for debugging set to true
+      const forcewebsocket: boolean = false // for debugging set to true
+      const preventwebsocket: boolean = false // for debugging set to true
       // WebTransportWS
       while (true) {
         if (this.statuscb) this.statuscb({ status: 'connecting' })
-        const hinfotimeoutprom = new Promise((resolve) =>
+        const hinfotimeoutprom = new Promise<void>((resolve) =>
           setTimeout(resolve, 2000)
         )
         const hinfo = await this.hostinfocb()
@@ -80,7 +114,7 @@ export class AVTransport {
         const spkiab = new Uint8Array(
           spki.split(':').map((el) => parseInt(el, 16))
         )
-        const serverCertificateHashes = [
+        const serverCertificateHashes: WebTransportHash[] = [
           {
             algorithm: 'sha-256',
             value: spkiab
@@ -129,14 +163,15 @@ export class AVTransport {
             'with error:',
             error
           )
-          this.connectedrej(error)
+          this.connected.reject(error)
         }
 
-        if (webtransport) {
+        if (webtransport && this.transport) {
           if (this.statuscb)
             this.statuscb({
               status: 'authenticating',
               type:
+                'reliability' in this.transport &&
                 this.transport.reliability === 'reliable-only'
                   ? 'reliable-only'
                   : 'supports-unreliable'
@@ -145,7 +180,8 @@ export class AVTransport {
           console.log('webtransport start auth')
           let authfailed = false
           try {
-            const rs = this.transport.incomingBidirectionalStreams
+            const rs: ReadableStream<WebTransportBidirectionalStream> =
+              this.transport.incomingBidirectionalStreams
             const rsreader = rs.getReader()
             try {
               const { value } = await rsreader.read()
@@ -161,15 +197,15 @@ export class AVTransport {
                 })
               }
               rsreader.releaseLock()
-              this.connectedres()
+              this.connected.resolve()
             } catch (error) {
               authfailed = true
-              this.connectedrej()
+              this.connected.reject(error)
               console.log('error passing auth token reader', error)
             }
           } catch (error) {
             authfailed = true
-            this.connectedrej()
+            this.connected.reject(error)
             console.log('error passing auth token', error)
           }
           if (!authfailed) {
@@ -179,6 +215,7 @@ export class AVTransport {
                 this.statuscb({
                   status: 'connected',
                   type:
+                    'reliability' in this.transport &&
                     this.transport.reliability === 'reliable-only'
                       ? 'reliable-only'
                       : 'supports-unreliable'
@@ -195,14 +232,11 @@ export class AVTransport {
           }
         } else if (this.statuscb) this.statuscb({ status: 'failed' })
         // if we failed wait sometime, before we renew, we should wait in any case
-        await new Promise((resolve) => setTimeout(resolve, 2000))
+        await new Promise<void>((resolve) => setTimeout(resolve, 2000))
         console.log('webtransport renew connection')
         // get a new connection, and inform that streams need to be renewed
 
-        this.connected = new Promise((resolve, reject) => {
-          this.connectedres = resolve
-          this.connectedrej = reject
-        })
+        this.connected = Promise.withResolvers<void>()
       }
     } catch (error) {
       console.log('other webtransport error', error)
@@ -210,25 +244,27 @@ export class AVTransport {
   }
 
   // new offering
-  async getOutgoingStream() {
+  async getOutgoingStream(): Promise<WebTransportBidirectionalStream> {
     try {
-      await this.connected
+      await this.connected.promise
+      if (!this.transport) throw new Error('AVTransport not connected')
       return await this.transport.createBidirectionalStream()
     } catch (error) {
       console.log('problem in getOutgoingStream', error)
       this.forceReconnect()
-      throw new Error('getOutgoingStream failed', error)
+      throw new Error('getOutgoingStream failed', { cause: error })
     }
   }
 
-  async getIncomingStream() {
+  async getIncomingStream(): Promise<WebTransportBidirectionalStream> {
     try {
-      await this.connected
+      await this.connected.promise
+      if (!this.transport) throw new Error('AVTransport not connected')
       return await this.transport.createBidirectionalStream()
     } catch (error) {
       console.log('problem in getIncomingStream', error)
       this.forceReconnect()
-      throw new Error('getIncomingStream failed', error)
+      throw new Error('getIncomingStream failed', { cause: error })
     }
   }
 }

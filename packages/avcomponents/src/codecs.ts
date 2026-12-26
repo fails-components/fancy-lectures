@@ -621,7 +621,8 @@ export class AVAudioEncoder extends AVEncoder<
 export abstract class AVDecoder<
   EncodedFrame,
   DecodedFrame,
-  CodecInstance extends AVDecoderHandle<EncodedFrame>
+  CodecInstance extends AVDecoderHandle<EncodedFrame> =
+    AVDecoderHandle<EncodedFrame>
 > extends AVCodec<AVDecryptedChunk<EncodedFrame>, DecodedFrame, CodecInstance> {
   protected configured: boolean = false
 

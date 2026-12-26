@@ -16,14 +16,32 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-/* global AudioWorkletProcessor, registerProcessor */
-export class AVAudioOutput extends AudioWorkletProcessor {
-  static framelength = 480
+/* global AudioWorkletProcessor, registerProcessor, sampleRate, AudioWorkletNodeOptions, AudioDataInit */
 
-  constructor(args) {
-    super(args)
+export interface AVAudioOutputFrame extends Omit<AudioDataInit, 'data'> {
+  data: Float32Array[]
+  duration: number
+}
+
+export interface AVAudioOutputMessage {
+  frame?: AVAudioOutputFrame
+  message?: string
+}
+
+export class AVAudioOutput extends AudioWorkletProcessor {
+  static readonly framelength = 480
+
+  private nextframes: AVAudioOutputFrame[]
+  private currentframe?: AVAudioOutputFrame
+  private currentframeOffset = 0
+  private underflowmessage = false
+
+  constructor(options?: AudioWorkletNodeOptions) {
+    super(options)
     this.nextframes = []
-    this.port.onmessage = (e) => {
+    this.port.onmessage = (
+      e: MessageEvent<AVAudioOutputMessage | undefined>
+    ) => {
       if (e.data?.frame) {
         if (this.nextframes.length > 3)
           console.log('audio overflow', this.nextframes.length)
@@ -32,9 +50,12 @@ export class AVAudioOutput extends AudioWorkletProcessor {
     }
   }
 
-  process(inputs, outputs /*, parameters*/) {
+  process(
+    inputs: Float32Array[][],
+    outputs: Float32Array[][] /*, parameters: Record<string, Float32Array>*/
+  ): boolean {
+    if (!outputs[0] || !outputs[0][0]) return true
     let outputpos = 0
-    // FIXME outputs seems to be zero sometimes
     while (outputpos < outputs[0][0].length) {
       if (!this.currentframe && this.nextframes.length > 0) {
         this.currentframe = this.nextframes.shift()
@@ -45,11 +66,11 @@ export class AVAudioOutput extends AudioWorkletProcessor {
         const cf = this.currentframe
         if (
           cf.format !== 'f32-planar' ||
-          // eslint-disable-next-line no-undef
           cf.sampleRate !== sampleRate ||
           cf.numberOfChannels !== outputs[0].length
         ) {
           console.log('Incompatible audio input', cf, outputs)
+          delete this.currentframe
           break
         }
         const toCopy = Math.min(
