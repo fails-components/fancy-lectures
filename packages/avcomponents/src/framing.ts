@@ -18,17 +18,71 @@
 
 import {
   deserialize as BSONdeserialize,
-  serialize as BSONserialize
+  serialize as BSONserialize,
+  type Document as BSONDocument
 } from 'bson'
-import { AVTransformStream } from './transformstream.js'
+import {
+  AVTransformStream,
+  type AVTransformStreamOptions
+} from './transformstream.ts'
+import type {
+  AVChunkMetadata,
+  AVDecoderConfig,
+  AVEncryptedFrameData
+} from './crypt.ts'
 
-export class BsonFramer extends AVTransformStream {
-  reset() {
+export type AVFramedChunk = Uint8Array
+
+export type AVDeframerInputChunk = Uint8Array<ArrayBuffer>
+
+export interface AVFramerInputChunk {
+  metadata: AVChunkMetadata
+  framedata: AVEncryptedFrameData
+  iv?: Uint8Array<ArrayBuffer>
+  keyindex: number
+  rec?: boolean
+  data: Uint8Array
+}
+
+type DeframerSection = 'header' | 'bson' | 'payload'
+
+export interface DeframerPacketState {
+  payloadlen: number
+  hdrlen: number
+  bsonlen?: number
+  header?: Uint8Array<ArrayBuffer>
+  bson?: Uint8Array<ArrayBuffer>
+  payload?: Uint8Array<ArrayBuffer>
+}
+
+export interface AVDeframedFrameData {
+  timestamp: bigint
+  duration: number
+  key: boolean
+}
+
+export interface AVDeframedChunk {
+  metadata: AVChunkMetadata
+  framedata: AVDeframedFrameData
+  iv?: Uint8Array<ArrayBuffer>
+  keyindex: number
+  rec: boolean
+  data: Uint8Array<ArrayBuffer>
+}
+
+export type AVFrameInspectorCallback = (frame: AVDeframedChunk) => void
+
+export type AVGoneCallback = () => void
+
+export class BsonFramer<
+  InputDocument extends BSONDocument = BSONDocument
+> extends AVTransformStream<InputDocument, AVFramedChunk> {
+  reset(): void {
     this.resetOutput()
     this.resetInput()
   }
 
-  async transform(chunk) {
+  async transform(chunk: InputDocument): Promise<AVFramedChunk[]> {
     const bson = BSONserialize(chunk)
     const hdrlen = 6
     const headerbuffer = new ArrayBuffer(hdrlen)
@@ -37,33 +91,37 @@ export class BsonFramer extends AVTransformStream {
     hdrdv.setUint32(hdrpos, bson.length + 6)
     hdrpos += 4
     hdrdv.setUint16(hdrpos, 0)
-    return [headerbuffer, bson]
+    return [new Uint8Array(headerbuffer), bson]
   }
 }
-export class AVFramer extends AVTransformStream {
-  constructor(args) {
+export class AVFramer extends AVTransformStream<
+  AVFramerInputChunk,
+  AVFramedChunk
+> {
+  private messages: Record<string, BSONDocument>
+
+  constructor(args?: AVTransformStreamOptions) {
     super(args)
-    this.type = args.type
     this.messages = {}
   }
 
-  reset() {
+  reset(): void {
     this.resetOutput()
   }
 
-  resendConfigs() {
+  resendConfigs(): void {
     for (const task in this.messages) {
       this.sendBson(this.messages[task])
     }
   }
 
-  sendDecoderConfig(config) {
+  sendDecoderConfig(config: AVDecoderConfig): void {
     const task = { task: 'decoderconfig', data: config }
     this.messages[task.task] = task
     this.sendBson(task)
   }
 
-  sendBson(tosend) {
+  sendBson(tosend: BSONDocument): void {
     const bson = BSONserialize(tosend)
     const hdrlen = 6
     const headerbuffer = new ArrayBuffer(hdrlen)
@@ -72,11 +130,11 @@ export class AVFramer extends AVTransformStream {
     hdrdv.setUint32(hdrpos, bson.length + 6)
     hdrpos += 4
     hdrdv.setUint16(hdrpos, 0)
-    this.enqueueChunk(headerbuffer)
+    this.enqueueChunk(new Uint8Array(headerbuffer))
     this.enqueueChunk(bson)
   }
 
-  async transform(chunk) {
+  async transform(chunk: AVFramerInputChunk): Promise<AVFramedChunk[]> {
     const framedata = chunk.framedata
     const data = chunk.data
     const metadata = chunk.metadata
@@ -108,7 +166,7 @@ export class AVFramer extends AVTransformStream {
     hdrpos += 4
     hdrdv.setUint16(hdrpos, hdrlen) // if hdr len is zero, it is a BSON config message, codec change for example, or authorization
     hdrpos += 2
-    hdrdv.setUint16(hdrpos, framedata.duration)
+    hdrdv.setUint16(hdrpos, framedata.duration ?? 0)
     hdrpos += 2
     hdrdv.setBigInt64(hdrpos, BigInt(framedata.timestamp))
     hdrpos += 8
@@ -132,28 +190,36 @@ export class AVFramer extends AVTransformStream {
       throw new Error(
         'faulty header length calculation ' + hdrpos + 'vs. ' + hdrlen
       )
-    return [headerbuffer, data]
+    return [new Uint8Array(headerbuffer), data]
   }
 }
 
-export class BasicDeframer extends AVTransformStream {
-  reset() {
+export abstract class BasicDeframer<
+  OutputChunk = unknown
+> extends AVTransformStream<AVDeframerInputChunk, OutputChunk> {
+  protected chunkqueue: Uint8Array<ArrayBuffer>[] = []
+  protected readpos = 0
+  protected output: DeframerPacketState | null = null
+  protected error?: string
+
+  reset(): void {
     this.chunkqueue = []
     this.readpos = 0
     this.output = null
     this.error = undefined
   }
 
-  readData(which) {
+  protected readData(which: DeframerSection): boolean {
+    if (!this.output) throw new Error('Deframer output state not initialized')
     let wlen = 0
-    let wobj = null
+    let wobj: Uint8Array<ArrayBuffer> | undefined
     switch (which) {
       case 'header':
         wlen = this.output.hdrlen
         wobj = this.output.header
         break
       case 'bson':
-        wlen = this.output.bsonlen
+        wlen = this.output.bsonlen ?? 0
         wobj = this.output.bson
         break
       case 'payload':
@@ -231,23 +297,25 @@ export class BasicDeframer extends AVTransformStream {
   }
 }
 
-export class BsonDeFramer extends BasicDeframer {
-  constructor(args) {
+export class BsonDeFramer<
+  OutputDocument extends BSONDocument = BSONDocument
+> extends BasicDeframer<OutputDocument> {
+  constructor(args?: AVTransformStreamOptions) {
     super(args)
 
     this.reset()
   }
 
-  async transform(chunk) {
+  async transform(
+    chunk: AVDeframerInputChunk
+  ): Promise<OutputDocument[] | void> {
     if (this.error) {
       console.log('skipdeframer BsonDeframer errored stream')
       return
     }
-    if (!ArrayBuffer.isView(chunk)) {
-      this.chunkqueue.push(new Uint8Array(chunk))
-    } else this.chunkqueue.push(chunk)
+    this.chunkqueue.push(chunk)
 
-    const toreturn = []
+    const toreturn: OutputDocument[] = []
     while (this.chunkqueue.length > 0) {
       if (!this.output) {
         while (this.chunkqueue[0].byteLength - this.readpos < 6) {
@@ -308,7 +376,7 @@ export class BsonDeFramer extends BasicDeframer {
       ) {
         // ok we have something
         if (this.output.bson) {
-          toreturn.push(BSONdeserialize(this.output.bson))
+          toreturn.push(BSONdeserialize(this.output.bson) as OutputDocument)
           this.output = null // we are ready for next packet
         }
       } else break // not enough data
@@ -317,8 +385,13 @@ export class BsonDeFramer extends BasicDeframer {
   }
 }
 
-export class AVDeFramer extends BasicDeframer {
-  constructor(args) {
+export class AVDeFramer extends BasicDeframer<AVDeframedChunk> {
+  private inspectframe: AVFrameInspectorCallback | null
+  private goneCallback?: AVGoneCallback
+  private pendingDecoderConfig: AVDecoderConfig | null = null
+  private _decoderConfig?: AVDecoderConfig
+
+  constructor(args?: AVTransformStreamOptions) {
     super({ ...args, highWaterMarkWritable: 10 })
     // this.type = args.type
     this.reset()
@@ -327,24 +400,28 @@ export class AVDeFramer extends BasicDeframer {
     this.goneCallback = undefined
   }
 
-  setGoneCallback(cb) {
+  get decoderConfig(): AVDecoderConfig | undefined {
+    return this._decoderConfig
+  }
+
+  setGoneCallback(cb: AVGoneCallback | undefined): void {
     this.goneCallback = cb
   }
 
-  setFrameInspector(inspector) {
+  setFrameInspector(inspector: AVFrameInspectorCallback | null): void {
     this.inspectframe = inspector
   }
 
-  async transform(chunk) {
+  async transform(
+    chunk: AVDeframerInputChunk
+  ): Promise<AVDeframedChunk[] | void> {
     if (this.error) {
       console.log('skipdeframer errored stream')
       return
     }
-    if (!ArrayBuffer.isView(chunk)) {
-      this.chunkqueue.push(new Uint8Array(chunk))
-    } else this.chunkqueue.push(chunk)
+    this.chunkqueue.push(chunk)
 
-    const toreturn = []
+    const toreturn: AVDeframedChunk[] = []
     while (this.chunkqueue.length > 0) {
       if (!this.output) {
         while (this.chunkqueue[0].byteLength - this.readpos < 6) {
@@ -421,8 +498,13 @@ export class AVDeFramer extends BasicDeframer {
           this.processBSON(this.output.bson)
           this.output = null // we are ready for next packet
         } else {
-          const result = this.processHeader(this.output.header)
-          result.data = this.output.payload
+          if (!this.output.header || !this.output.payload) {
+            throw new Error('AVDeFramer missing header or payload')
+          }
+          const result: AVDeframedChunk = {
+            ...this.processHeader(this.output.header),
+            data: this.output.payload
+          }
           this.output = null // we are ready
           if (this.inspectframe) this.inspectframe(result)
           toreturn.push(result)
@@ -432,12 +514,12 @@ export class AVDeFramer extends BasicDeframer {
     return toreturn
   }
 
-  processBSON(dv) {
+  private processBSON(dv: Uint8Array<ArrayBuffer>): void {
     const obj = BSONdeserialize(dv)
     switch (obj.task) {
       case 'decoderconfig':
-        this.pendingDecoderConfig = obj.data
-        this.decoderConfig = obj.data
+        this.pendingDecoderConfig = obj.data as AVDecoderConfig
+        this._decoderConfig = obj.data as AVDecoderConfig
         break
       case 'gone':
         console.log('AVDeFramer gone received')
@@ -450,10 +532,9 @@ export class AVDeFramer extends BasicDeframer {
     }
   }
 
-  processHeader(abv) {
-    const chunk = { framedata: {}, metadata: {} }
-    const framedata = chunk.framedata
-    const metadata = chunk.metadata
+  private processHeader(
+    abv: Uint8Array<ArrayBuffer>
+  ): Omit<AVDeframedChunk, 'data'> {
     const hdrlen = abv.byteLength
 
     const hdrdv = new DataView(abv.buffer, abv.byteOffset, abv.byteLength)
@@ -462,17 +543,26 @@ export class AVDeFramer extends BasicDeframer {
     hdrpos += 4
     // hdrdv.getUint16(hdrpos) //hdrlen // if hdr len is zero, it is a BSON config message, codec change for example, or authorization
     hdrpos += 2
-    framedata.duration = hdrdv.getUint16(hdrpos)
+    const duration = hdrdv.getUint16(hdrpos)
     hdrpos += 2
-    framedata.timestamp = hdrdv.getBigInt64(hdrpos)
+    const timestamp = hdrdv.getBigInt64(hdrpos)
     hdrpos += 8
     const hdrflags1 = hdrdv.getUint8(hdrpos)
     hdrpos += 1
-    framedata.key = !!(hdrflags1 & 1)
-    chunk.rec = !!(hdrflags1 & (1 << 3))
+    const key = !!(hdrflags1 & 1)
+    const rec = !!(hdrflags1 & (1 << 3))
 
-    chunk.keyindex = hdrdv.getUint8(hdrpos)
+    const keyindex = hdrdv.getUint8(hdrpos)
     hdrpos += 1
+
+    const framedata: AVDeframedFrameData = { duration, timestamp, key }
+    const metadata: AVChunkMetadata = {}
+    const chunk: Omit<AVDeframedChunk, 'data'> = {
+      framedata,
+      metadata,
+      rec,
+      keyindex
+    }
 
     if (hdrflags1 & (1 << 1)) {
       metadata.svc = {

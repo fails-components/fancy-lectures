@@ -15,24 +15,43 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-import { AVSink } from './sink.js'
+import { AVSink, type AVSinkOptions } from './sink.ts'
 
-export class AVFrameSceneChange extends AVSink {
-  constructor(args) {
+export type AVFrameSceneChangeOptions = AVSinkOptions
+
+interface FrameChangeMetrics {
+  deviation?: number
+  maxdeviation?: number
+}
+
+export class AVFrameSceneChange extends AVSink<VideoFrame> {
+  private lastRefFrame: Uint8ClampedArray
+  private workCanvas: OffscreenCanvas
+  private workContext: OffscreenCanvasRenderingContext2D
+  private lastMinorReport: number
+  private lastMajorReport: number
+  private lastFrame?: Uint8ClampedArray
+  private workFrame?: Uint8ClampedArray
+
+  constructor(args?: AVFrameSceneChangeOptions) {
     super(args)
     // TODO add detection parameters
-    this.lastRefFrame = new Uint8Array(0)
+    this.lastRefFrame = new Uint8ClampedArray(0)
     this.workCanvas = new OffscreenCanvas(160, 120)
-    this.workContext = this.workCanvas.getContext('2d', {
+    const ctx = this.workCanvas.getContext('2d', {
       alpha: false,
       willReadFrequently: true
     })
+    if (!ctx) {
+      throw new Error('Failed to get 2D context for OffscreenCanvas')
+    }
+    this.workContext = ctx
     const now = Date.now()
     this.lastMinorReport = now
     this.lastMajorReport = now
   }
 
-  async process(frame) {
+  async process(frame: VideoFrame): Promise<void> {
     if (
       frame.displayWidth !== this.workCanvas.width ||
       frame.displayHeight !== this.workCanvas.height
@@ -60,21 +79,27 @@ export class AVFrameSceneChange extends AVSink {
 
     this.workFrame = imagdata.data
     if (this.lastRefFrame.byteLength !== this.workFrame.byteLength) {
-      await this.majorChange()
+      this.majorChange()
       return
     }
 
     const { deviation } = this.calcChanges(this.lastRefFrame, this.workFrame)
-    if (deviation > 0.05) this.majorChange()
+    if (deviation !== undefined && deviation > 0.05) this.majorChange()
     const { deviation: lastframedeviation, maxdeviation } = this.calcChanges(
       this.lastFrame,
       this.workFrame
     )
-    if (lastframedeviation > 0.02 || maxdeviation > 0.1)
+    if (
+      (lastframedeviation !== undefined && lastframedeviation > 0.02) ||
+      (maxdeviation !== undefined && maxdeviation > 0.1)
+    )
       this.reportMinorChange()
   }
 
-  majorChange() {
+  private majorChange(): void {
+    if (!this.workFrame) {
+      throw new Error('No work frame available for majorChange')
+    }
     this.lastRefFrame = this.workFrame
     this.workFrame = undefined
     const now = Date.now()
@@ -83,17 +108,20 @@ export class AVFrameSceneChange extends AVSink {
     // TODO clone the picture and convert to picture
   }
 
-  reportMinorChange() {
+  private reportMinorChange(): void {
     const now = Date.now()
     this.lastMinorReport = now
     // TODO implement
   }
 
-  get minorReportTime() {
+  get minorReportTime(): number {
     return this.lastMinorReport
   }
 
-  calcChanges(frame1, frame2) {
+  private calcChanges(
+    frame1: Uint8ClampedArray | undefined,
+    frame2: Uint8ClampedArray | undefined
+  ): FrameChangeMetrics {
     if (!frame1 || !frame2) return { deviation: undefined }
     let sqrs = 0
     let max = 0
@@ -108,5 +136,5 @@ export class AVFrameSceneChange extends AVSink {
     }
   }
 
-  async close() {}
+  async close(): Promise<void> {}
 }

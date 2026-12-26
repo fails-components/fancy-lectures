@@ -475,7 +475,7 @@ export class AVInputProcessor extends AVProcessor {
   initPipeline() {
     for (const qual of this.qualities) {
       this.encrypt[qual] = new AVEncrypt({ keyStore: KeyStore.getKeyStore() })
-      this.framer[qual] = new AVFramer({ type: this.datatype })
+      this.framer[qual] = new AVFramer()
       this.outputctrldeframer[qual] = new BsonDeFramer()
     }
   }

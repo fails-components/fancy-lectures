@@ -15,14 +15,21 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-export class AVSink {
-  constructor(args) {
+export interface AVSinkOptions {
+  highWaterMarkWritable?: number
+}
+
+export abstract class AVSink<T = unknown> {
+  private highWaterMarkWritable: number
+  private _writable: WritableStream<T>
+
+  constructor(args?: AVSinkOptions) {
     this.write = this.write.bind(this)
     this.closeWritable = this.closeWritable.bind(this)
 
     this.highWaterMarkWritable = args?.highWaterMarkWritable || 2
 
-    this.writable = new WritableStream(
+    this._writable = new WritableStream<T>(
       {
         start(/*controller*/) {},
         write: this.write,
@@ -33,11 +40,19 @@ export class AVSink {
     )
   }
 
-  async closeWritable(/*controller*/) {
-    if (this.close) await this.close()
+  get writable(): WritableStream<T> {
+    return this._writable
   }
 
-  async write(chunk) {
+  abstract process(chunk: T): Promise<void> | void
+
+  close(): Promise<void> | void {}
+
+  async closeWritable(/*controller*/): Promise<void> {
+    await this.close()
+  }
+
+  async write(chunk: T): Promise<void> {
     if (!chunk) return
     await this.process(chunk)
   }

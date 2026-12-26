@@ -16,17 +16,98 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-import { AVTransformStream } from './transformstream.js'
+/* global VideoDecoderConfig, AudioDecoderConfig, SvcOutputMetadata, BufferSource, AllowSharedBufferSource */
 
-export class AVEncrypt extends AVTransformStream {
-  constructor(args) {
+import {
+  AVTransformStream,
+  type AVTransformStreamOptions
+} from './transformstream.ts'
+import type { KeyInfo, KeyStore } from '@fails-components/avkeystore'
+
+export type AVDecoderConfig = VideoDecoderConfig | AudioDecoderConfig
+
+export interface AVChunkMetadata<
+  DecoderConfig extends AVDecoderConfig = AVDecoderConfig
+> {
+  decoderConfig?: DecoderConfig
+  svc?: SvcOutputMetadata
+  alphaSideData?: BufferSource
+}
+
+export interface AVEncodedFrame {
+  readonly type: 'key' | 'delta'
+  readonly timestamp: number
+  readonly duration: number | null
+  readonly byteLength: number
+  copyTo(destination: AllowSharedBufferSource): void
+}
+
+export interface AVEncryptInputChunk {
+  frame: AVEncodedFrame
+  metadata?: AVChunkMetadata
+}
+
+export interface AVEncryptedFrameData {
+  timestamp: number | bigint
+  duration: number | null
+  key: boolean
+}
+
+export interface AVEncryptedChunk {
+  metadata: AVChunkMetadata
+  framedata: AVEncryptedFrameData
+  iv: Uint8Array<ArrayBuffer>
+  keyindex: number
+  rec: boolean
+  data: Uint8Array<ArrayBuffer>
+}
+
+export interface AVDecryptInputChunk {
+  metadata?: AVChunkMetadata
+  framedata: AVEncryptedFrameData
+  iv: BufferSource
+  keyindex: number
+  rec: boolean
+  data: BufferSource
+}
+
+export interface AVChunkMakerInit {
+  type: 'key' | 'delta'
+  timestamp: number
+  duration?: number
+  data: ArrayBuffer
+}
+
+export interface AVDecryptedChunk<
+  OutputFrame = EncodedVideoChunk | EncodedAudioChunk
+> {
+  metadata: AVChunkMetadata
+  frame: OutputFrame
+}
+
+export interface AVEncryptOptions extends AVTransformStreamOptions {
+  keyStore: KeyStore
+}
+
+export class AVEncrypt extends AVTransformStream<
+  AVEncryptInputChunk,
+  AVEncryptedChunk
+> {
+  private key: KeyInfo | null
+  private keyindex: number | null
+  private keyStore: KeyStore
+  private newkey?: KeyInfo
+
+  constructor(args: AVEncryptOptions) {
     super(args)
     this.key = null
     this.keyindex = null
     this.keyStore = args.keyStore
   }
 
-  async transform(chunk) {
+  async transform(
+    chunk: AVEncryptInputChunk
+  ): Promise<AVEncryptedChunk | undefined> {
     // ok chunk is a video frame
     // 96 bits iv as recommend by specification
     const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
@@ -43,6 +124,11 @@ export class AVEncrypt extends AVTransformStream {
       this.keyindex = curkeyid
     }
 
+    if (!this.key || this.keyindex === null) {
+      console.log('AVEncrypt dropping frame: encryption key not initialized')
+      return
+    }
+
     const rec = false // fix e2e to true for now
 
     const encdata = globalThis.crypto.subtle.encrypt(
@@ -54,7 +140,7 @@ export class AVEncrypt extends AVTransformStream {
       plaindata
     )
 
-    const encryptedchunk = {
+    const encryptedchunk: AVEncryptedChunk = {
       metadata: {
         ...chunk.metadata
       },
@@ -66,17 +152,17 @@ export class AVEncrypt extends AVTransformStream {
       iv,
       keyindex: this.keyindex, // identify current key
       rec, // recording or not
-      data: await encdata
+      data: new Uint8Array(await encdata)
     }
 
     return encryptedchunk
   }
 
-  setKey(key) {
+  setKey(key: KeyInfo): void {
     this.newkey = key
   }
 
-  static generateKey() {
+  static generateKey(): Promise<CryptoKey> {
     return globalThis.crypto.subtle.generateKey(
       {
         name: 'AES-GCM',
@@ -87,8 +173,29 @@ export class AVEncrypt extends AVTransformStream {
     )
   }
 }
-export class AVDecrypt extends AVTransformStream {
-  constructor(args) {
+
+export interface AVDecryptOptions<
+  OutputFrame = EncodedVideoChunk | EncodedAudioChunk
+> extends AVTransformStreamOptions {
+  keyStore: KeyStore
+  chunkMaker: (init: AVChunkMakerInit) => OutputFrame
+}
+
+export class AVDecrypt<
+  OutputFrame = EncodedVideoChunk | EncodedAudioChunk
+> extends AVTransformStream<
+  AVDecryptInputChunk,
+  AVDecryptedChunk<OutputFrame>
+> {
+  private key: KeyInfo | null
+  private keyindex: number | null
+  private chunkMaker: (init: AVChunkMakerInit) => OutputFrame
+  private keyStore: KeyStore
+  private skipToKeyFrame?: boolean
+  private storedDecoderConfig?: AVDecoderConfig
+  private newkey?: KeyInfo
+
+  constructor(args: AVDecryptOptions<OutputFrame>) {
     super(args)
     this.key = null
     this.keyindex = null
@@ -96,18 +203,20 @@ export class AVDecrypt extends AVTransformStream {
     this.keyStore = args.keyStore
   }
 
-  async transform(chunk) {
+  async transform(
+    chunk: AVDecryptInputChunk
+  ): Promise<AVDecryptedChunk<OutputFrame> | undefined> {
     // ok chunk is encrypted data
     try {
       if (this.skipToKeyFrame) {
         if (!chunk.framedata.key) {
           // skip
-          return null
+          return
         } else this.skipToKeyFrame = false
       }
       const keystore = this.keyStore
 
-      if (chunk.keyindex !== this.keyindex) {
+      if (chunk.keyindex !== this.keyindex || !this.key) {
         console.log('AVDecrypt getKey', chunk.keyindex, this.keyindex)
         this.key = await keystore.getKey(chunk.keyindex)
         console.log('AVDecrypt getKey after', chunk.keyindex, this.keyindex)
@@ -123,14 +232,14 @@ export class AVDecrypt extends AVTransformStream {
         chunk.data
       )
 
-      const decryptedchunk = {
+      const decryptedchunk: AVDecryptedChunk<OutputFrame> = {
         metadata: {
           ...chunk.metadata
         },
         frame: this.chunkMaker({
           type: chunk.framedata.key ? 'key' : 'delta',
-          timestamp: chunk.framedata.timestamp.toString(),
-          duration: chunk.framedata.duration,
+          timestamp: Number(chunk.framedata.timestamp),
+          duration: chunk.framedata.duration ?? undefined,
           data: await decdata
         })
       }
@@ -150,7 +259,7 @@ export class AVDecrypt extends AVTransformStream {
     }
   }
 
-  setKey(key) {
+  setKey(key: KeyInfo): void {
     this.newkey = key
   }
 }
