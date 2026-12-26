@@ -17,35 +17,45 @@
 */
 import React, { Component } from 'react'
 
-export class FloatingVideo extends Component {
-  constructor(args) {
-    super(args)
-    this.lastdrpx = 0
-    this.lastdrpy = 0
-    this.state = { videoposx: 0, videoposy: 0 }
+export interface FloatingVideoProps {
+  children?: React.ReactNode
+}
+
+export interface FloatingVideoState {
+  videoposx: boolean
+  videoposy: boolean
+}
+
+export class FloatingVideo extends Component<
+  FloatingVideoProps,
+  FloatingVideoState
+> {
+  constructor(props: FloatingVideoProps) {
+    super(props)
+    this.state = { videoposx: false, videoposy: false }
   }
 
-  reportDrawPos(x, y) {
+  reportDrawPos(x: number, y: number): void {
     // y should be already corrected by scrollheight!
     if (x > 0.4 && x < 0.6) return // do nothing we are far away from the corner
     if (y > 0.3 && y < 0.4) return // the same as for x
 
     // figure out if we are near
-    if (y < 0.3 && this.state.videoposy === 0) {
-      if (x < 0.3 && this.state.videoposx === 1)
-        this.setState({ videoposx: 0, videoposy: 1 })
-      else if (x > 0.7 && this.state.videoposx === 0)
-        this.setState({ videoposx: 0, videoposy: 1 })
+    if (y < 0.3 && !this.state.videoposy) {
+      if (x < 0.3 && this.state.videoposx)
+        this.setState({ videoposx: false, videoposy: true })
+      else if (x > 0.7 && !this.state.videoposx)
+        this.setState({ videoposx: false, videoposy: true })
     }
 
-    if (y > 0.4 && this.state.videoposy === 1) {
-      // videoposy 0 is the default
-      this.setState({ videoposx: 0, videoposy: 0 })
+    if (y > 0.4 && this.state.videoposy) {
+      // videoposy false is the default
+      this.setState({ videoposx: false, videoposy: false })
     }
   }
 
-  render() {
-    const style = {}
+  render(): React.ReactElement {
+    const style: React.CSSProperties = {}
     if (this.state.videoposx) style.left = '0vw'
     else style.right = '0vw'
 

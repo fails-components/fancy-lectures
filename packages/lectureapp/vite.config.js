@@ -34,7 +34,7 @@ export default defineConfig(() => {
         ),
         '@fails-components/avreactwidgets': path.resolve(
           dirname,
-          '../avreactwidgets/'
+          '../avreactwidgets/src/index.ts'
         ),
         '@fails-components/data': path.resolve(dirname, '../data/src/data.ts'),
         '@fails-components/drawobjects': path.resolve(

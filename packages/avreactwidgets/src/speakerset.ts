@@ -15,10 +15,17 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-import { AVInterface } from '@fails-components/avcore'
+import { AVInterface, type AVSpeakerStream } from '@fails-components/avcore'
 
 export class SpeakerSet {
-  constructor(args) {
+  private audioids: Set<string>
+  private speakerStr: Map<string, Promise<AVSpeakerStream>>
+  private recycle: Array<Promise<AVSpeakerStream>>
+  private mute: boolean
+  private audioidsmuted: Set<string>
+  private avinterf: AVInterface | null = null
+
+  constructor() {
     this.audioids = new Set()
     this.speakerStr = new Map()
     this.recycle = []
@@ -26,11 +33,11 @@ export class SpeakerSet {
     this.audioidsmuted = new Set()
   }
 
-  muted() {
+  muted(): boolean {
     return this.mute
   }
 
-  async muteOn() {
+  async muteOn(): Promise<void> {
     if (!this.mute) {
       this.audioidsmuted = this.audioids // save old audio ids
     }
@@ -43,7 +50,7 @@ export class SpeakerSet {
     }
   }
 
-  async muteOff() {
+  async muteOff(): Promise<void> {
     if (this.mute) {
       this.mute = false
       try {
@@ -55,8 +62,8 @@ export class SpeakerSet {
     }
   }
 
-  async setAudioIds(nids) {
-    let newids = nids
+  async setAudioIds(nids?: Set<string>): Promise<void> {
+    let newids: Set<string> = nids ?? new Set()
     if (this.mute) {
       if (nids) this.audioidsmuted = nids
       newids = new Set()
@@ -66,7 +73,7 @@ export class SpeakerSet {
       this.avinterf || (this.avinterf = AVInterface.getInterface())
     // we have to figure out
     // (1) which ids are not speakerStr but in newids
-    const newstreams = []
+    const newstreams: string[] = []
     // (2) which ids are in Map, and not anymore in newids
     for (const id of newids) {
       if (!this.speakerStr.has(id)) newstreams.push(id)
@@ -74,30 +81,39 @@ export class SpeakerSet {
     for (const sid of this.speakerStr.keys()) {
       if (!newids.has(sid)) {
         const ptotrash = this.speakerStr.get(sid)
-        const totrash = await ptotrash
-        console.log('totrash', totrash, sid)
-        totrash.setSrcId(undefined) // clear the old stream
-        this.recycle.push(ptotrash)
+        if (ptotrash) {
+          const totrash = await ptotrash
+          console.log('totrash', totrash, sid)
+          totrash.setSrcId(undefined) // clear the old stream
+          this.recycle.push(ptotrash)
+        }
         this.speakerStr.delete(sid)
       }
     }
     // now we activate the missing ids
     for (const nid of newstreams) {
-      let ns = this.recycle.pop()
-      if (!ns) {
+      const recycled = this.recycle.pop()
+      if (!recycled) {
         try {
           console.log('Openaudio stream for', nid)
-          const newspeaker = avinterf.openAudioOutput()
+          if (!avinterf) throw new Error('AV Interface not created')
+          const newspeaker: Promise<AVSpeakerStream> = avinterf
+            .openAudioOutput()
+            .then((spk) => {
+              if (!spk) throw new Error('Failed to open audio output')
+              return spk
+            })
           this.speakerStr.set(nid, newspeaker)
-          ns = await newspeaker
+          const ns = await newspeaker
           ns.buildIncomingPipeline()
           ns.setSrcId(nid)
         } catch (error) {
+          this.speakerStr.delete(nid)
           console.log('problem creating speaker, skip', error)
           continue
         }
       } else {
-        ns = await ns
+        const ns = await recycled
         ns.setSrcId(nid)
         this.speakerStr.set(nid, Promise.resolve(ns))
       }
@@ -105,15 +121,15 @@ export class SpeakerSet {
     this.audioids = newids
   }
 
-  getListAudio() {
+  getListAudio(): Set<string> {
     return this.audioids
   }
 
-  close() {
+  close(): void {
     this.speakerStr.forEach((speaker) => {
       speaker
         .then((spk) => spk.close())
-        .catch((error) => {
+        .catch((error: unknown) => {
           console.log('Problem closing speaker', error)
         })
     })
@@ -121,7 +137,7 @@ export class SpeakerSet {
     this.recycle.forEach((speaker) => {
       speaker
         .then((spk) => spk.close())
-        .catch((error) => {
+        .catch((error: unknown) => {
           console.log('Problem closing speaker', error)
         })
     })

@@ -16,7 +16,24 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-export { VideoControl } from './videocontrol'
-export { AVVideoRender } from './videorender'
-export { FloatingVideo } from './floatingvideo'
-export { SpeakerSet } from './speakerset'
+export {
+  VideoControl,
+  type AVMediaDirectionState,
+  type AVState,
+  type AVStateHookCallback,
+  type VideoControlProps,
+  type VideoControlState
+} from './videocontrol.tsx'
+export {
+  AVVideoRender,
+  type AVVideoRenderProps,
+  type AVVideoRenderState
+} from './videorender.tsx'
+export {
+  FloatingVideo,
+  type FloatingVideoProps,
+  type FloatingVideoState
+} from './floatingvideo.tsx'
+export { SpeakerSet } from './speakerset.ts'
+export { DbMeter, type DbMeterProps, type DbMeterState } from './dbmeter.tsx'
+export { fiScreenCast, type ScreenCastIconOptions } from './icons.tsx'

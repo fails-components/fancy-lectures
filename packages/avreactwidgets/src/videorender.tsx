@@ -16,45 +16,91 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 import React, { Component } from 'react'
-import { AVInterface } from '@fails-components/avcore'
+import {
+  AVInterface,
+  type AVOutputRenderTarget,
+  type AVRenderStream,
+  type AVWorkerIncomingMessage
+} from '@fails-components/avcore'
 
-export class AVVideoRender extends Component {
-  constructor(args) {
-    super(args)
-    this.videoref = React.createRef()
-    this.webworkid = AVInterface.interf.getNewId()
-    this.srcwebworkid = null
+export interface AVVideoRenderProps {
+  videoid?: string
+  screenshare?: boolean
+  screenshareid?: string
+  width?: number
+}
+
+export interface AVVideoRenderState {
+  wwidth: number
+  wheight?: number
+  devicePixelRatio?: number
+  output?: AVRenderStream
+}
+
+export class AVVideoRender
+  extends Component<AVVideoRenderProps, AVVideoRenderState>
+  implements AVOutputRenderTarget
+{
+  private videoref: React.RefObject<HTMLCanvasElement | null>
+  private readonly _webworkid: number
+  private _srcwebworkid: number | null = null
+  private lastcanvas: HTMLCanvasElement | null
+  private offscreen?: OffscreenCanvas
+  private readonly avinterf: AVInterface
+
+  constructor(props: AVVideoRenderProps) {
+    super(props)
+    const avinterf = AVInterface.interf
+    if (!avinterf) throw new Error('AV Interface not created')
+    this.videoref = React.createRef<HTMLCanvasElement>()
+    this._webworkid = avinterf.getNewId()
+    this._srcwebworkid = null
     this.lastcanvas = null
     this.state = { wwidth: 100 }
-    AVInterface.interf.registerForFinal(this, this.webworkid)
+    avinterf.registerForFinal(this, this._webworkid)
     AVInterface.worker.postMessage({
       task: 'newAVVideoRender',
-      webworkid: this.webworkid
-    })
-    this.avinterf = AVInterface.interf // hold interface
+      webworkid: this._webworkid
+    } satisfies AVWorkerIncomingMessage)
+    this.avinterf = avinterf // hold interface
 
     this.resizeeventlistener = this.resizeeventlistener.bind(this)
   }
 
-  componentDidMount() {
+  get webworkid(): number {
+    return this._webworkid
+  }
+
+  get srcwebworkid(): number | null {
+    return this._srcwebworkid
+  }
+
+  set srcwebworkid(val: number | null) {
+    this._srcwebworkid = val
+  }
+
+  componentDidMount(): void {
     window.addEventListener('resize', this.resizeeventlistener)
     this.updateOffscreen()
     this.resizeeventlistener()
-    this.outputStart().catch((error) => {
+    this.outputStart().catch((error: unknown) => {
       console.log('Problem in outputStart', error)
     })
   }
 
-  componentWillUnmount() {
+  componentWillUnmount(): void {
     window.removeEventListener('resize', this.resizeeventlistener)
     AVInterface.worker.postMessage({
       task: 'close',
-      webworkid: this.webworkid
-    })
+      webworkid: this._webworkid
+    } satisfies AVWorkerIncomingMessage)
     if (this.state.output) this.state.output.close()
   }
 
-  componentDidUpdate(prevProps, prevState, snapshot) {
+  componentDidUpdate(
+    prevProps: AVVideoRenderProps,
+    prevState: AVVideoRenderState
+  ): void {
     if (!this.props.screenshare) {
       if (prevProps.videoid !== this.props.videoid && this.state.output) {
         this.state.output.setSrcId(this.props.videoid)
@@ -67,14 +113,17 @@ export class AVVideoRender extends Component {
         this.state.output.setSrcId(this.props.screenshareid)
       }
     }
-    if (!prevState || prevState.output !== this.state.output) {
+    if (
+      (!prevState || prevState.output !== this.state.output) &&
+      this.state.output
+    ) {
       this.state.output.setOutputRender(this)
     }
 
     this.updateOffscreen()
   }
 
-  resizeeventlistener(e) {
+  private resizeeventlistener(): void {
     if (
       this.state.wwidth !== window.innerWidth ||
       this.state.wheight !== window.innerHeight
@@ -87,24 +136,26 @@ export class AVVideoRender extends Component {
       const width = this.props.width || 10
       AVInterface.worker.postMessage({
         task: 'AVVideoRenderSize',
-        webworkid: this.webworkid,
+        webworkid: this._webworkid,
         width: (window.innerWidth * width) / 100,
         devicePixelRatio: window.devicePixelRatio || 1
-      })
+      } satisfies AVWorkerIncomingMessage)
     }
   }
 
-  async outputStart() {
+  private async outputStart(): Promise<void> {
     try {
       const avinterf = AVInterface.getInterface()
-      const outputobj = avinterf.openVideoOutput({
+      if (!avinterf) throw new Error('AV Interface not created')
+      const output = await avinterf.openVideoOutput({
         screenshare: this.props.screenshare
       })
-
-      let output = outputobj
-      output = await output
+      if (!output) throw new Error('Failed to open video output')
       output.buildIncomingPipeline()
-      if (this.props.videoid) output.setSrcId(this.props.videoid)
+      const initialSrcId = this.props.screenshare
+        ? this.props.screenshareid
+        : this.props.videoid
+      if (initialSrcId) output.setSrcId(initialSrcId)
       output.setOutputRender(this)
       this.updateOffscreen()
       this.setState({ output })
@@ -113,7 +164,7 @@ export class AVVideoRender extends Component {
     }
   }
 
-  updateOffscreen() {
+  private updateOffscreen(): void {
     if (this.videoref.current) {
       if (this.videoref.current !== this.lastcanvas) {
         this.lastcanvas = this.videoref.current
@@ -123,18 +174,18 @@ export class AVVideoRender extends Component {
     }
   }
 
-  updateOffScreenRender(offscreen) {
+  private updateOffScreenRender(offscreen: OffscreenCanvas): void {
     AVInterface.worker.postMessage(
       {
         task: 'updateOffScreenRender',
-        webworkid: this.webworkid,
+        webworkid: this._webworkid,
         offscreen
-      },
+      } satisfies AVWorkerIncomingMessage,
       [offscreen]
     )
   }
 
-  render() {
+  render(): React.ReactElement {
     return (
       <canvas
         ref={this.videoref}

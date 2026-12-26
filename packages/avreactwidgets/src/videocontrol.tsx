@@ -17,13 +17,30 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
+/* global PermissionState */
+
+// eslint-disable-next-line import/extensions
 import { Button } from 'primereact/button'
+// eslint-disable-next-line import/extensions
 import { OverlayPanel } from 'primereact/overlaypanel'
 import React, { Component } from 'react'
-import { AVInterface, setSetting, getSetting } from '@fails-components/avcore'
-import { AVVideoRender } from './videorender.jsx'
+import {
+  AVInterface,
+  setSetting,
+  getSetting,
+  type AVVideoInputStream,
+  type AVMicrophoneStream,
+  type AVTransportStatus,
+  type SupportedMedia,
+  type BackgroundRemoverType,
+  type OpenScreenCastOptions
+} from '@fails-components/avcore'
+import { AVVideoRender } from './videorender.tsx'
+// eslint-disable-next-line import/extensions
 import { Dropdown } from 'primereact/dropdown'
+// eslint-disable-next-line import/extensions
 import { SelectButton } from 'primereact/selectbutton'
+// eslint-disable-next-line import/extensions
 import { ColorPicker } from 'primereact/colorpicker'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
@@ -35,14 +52,99 @@ import {
   faVideo,
   faVideoSlash
 } from '@fortawesome/free-solid-svg-icons'
-import { fiScreenCast } from '../../lectureapp/src/ui/icons/icons.jsx'
+import { fiScreenCast } from './icons.tsx'
 import Color from 'color'
-import { DbMeter } from './dbmeter.jsx'
+import { DbMeter } from './dbmeter.tsx'
+import type { SpeakerSet } from './speakerset.ts'
 
-export class VideoControl extends Component {
-  constructor(args) {
-    super(args)
-    this.state = {
+export interface AVMediaDirectionState {
+  audio?: boolean
+  video?: boolean
+}
+
+export interface AVState {
+  playback?: AVMediaDirectionState
+  recording?: AVMediaDirectionState
+}
+
+export type AVStateHookCallback = (avstate: AVState) => void
+
+export interface VideoControlProps {
+  id?: string
+  videoid?: string
+  speakerset?: SpeakerSet
+  avstate?: AVState
+  avStateHook?: AVStateHookCallback
+  numUsers?: number
+  receiveOnly?: boolean
+  sendOnly?: boolean
+  nobuttonbar?: boolean
+  noScreencast?: boolean
+}
+
+export interface VideoControlState {
+  camera?: AVVideoInputStream
+  microphone?: AVMicrophoneStream
+  screencast?: AVVideoInputStream
+  spkmuted: boolean
+  micmuted: boolean
+  cameramuted: boolean
+  camBackgroundRemOff: boolean
+  camBackgroundRemColor: string
+  camBackgroundRemType: BackgroundRemoverType
+  tvoff: boolean
+  screencastMute: boolean
+  supportedMedia: SupportedMedia
+  transportstate?: AVTransportStatus
+  avdevices?: MediaDeviceInfo[] | null
+  videoid?: string
+  audioid?: string
+  audiooutid?: string
+  screencastid?: string
+  cameraPermit?: PermissionState
+  microPermit?: PermissionState
+}
+
+interface BackgroundRemoveStoredProps {
+  off?: boolean
+  color?: string
+  type?: BackgroundRemoverType
+}
+
+type BackgroundRemoveOptionValue = 'off' | BackgroundRemoverType
+
+interface BackgroundRemoveOption {
+  label: string
+  value: BackgroundRemoveOptionValue
+}
+
+interface DeviceDropdownOption {
+  label: string
+  deviceId: string
+}
+
+export class VideoControl extends Component<
+  VideoControlProps,
+  VideoControlState
+> {
+  private avinterf: AVInterface | null = null
+  private avstate?: AVState
+  private vophid: boolean
+  private aophid: boolean
+  private aopohid: boolean
+  private scophid: boolean
+  private videoop: OverlayPanel | null = null
+  private audioop: OverlayPanel | null = null
+  private audiooutop: OverlayPanel | null = null
+  private screencastop: OverlayPanel | null = null
+  private videoopclean?: ReturnType<typeof setTimeout>
+  private audioopclean?: ReturnType<typeof setTimeout>
+  private audiooutopclean?: ReturnType<typeof setTimeout>
+  private screencastopclean?: ReturnType<typeof setTimeout>
+
+  constructor(props: VideoControlProps) {
+    super(props)
+    const initialState: VideoControlState = {
       camera: undefined,
       microphone: undefined,
       spkmuted: false,
@@ -70,18 +172,20 @@ export class VideoControl extends Component {
           off = true,
           color = '#caf0f8',
           type = 'blur'
-        } = JSON.parse(bgPropsStr)
+        } = JSON.parse(bgPropsStr) as BackgroundRemoveStoredProps
 
-        this.state.camBackgroundRemOff = off
-        this.state.camBackgroundRemColor = color
-        this.state.camBackgroundRemType = type
-      } catch (error) {
+        initialState.camBackgroundRemOff = off
+        initialState.camBackgroundRemColor = color
+        initialState.camBackgroundRemType = type
+      } catch {
         console.log(
           'localStorage failsbackgroundremoveprops broken:',
           bgPropsStr
         )
       }
     }
+
+    this.state = initialState
 
     this.devicesChanged = this.devicesChanged.bind(this)
     this.transportStateUpdate = this.transportStateUpdate.bind(this)
@@ -91,25 +195,25 @@ export class VideoControl extends Component {
     this.scophid = true
   }
 
-  transportStateUpdate(state) {
+  private transportStateUpdate(state: AVTransportStatus): void {
     this.setState({ transportstate: state })
   }
 
-  syncSpkMuted() {
+  private syncSpkMuted(): void {
     if (this.props.speakerset) {
       const spkmuted = this.props.speakerset.muted()
       if (spkmuted !== this.state.spkmuted) this.setState({ spkmuted })
     }
   }
 
-  syncMicMuted() {
+  private syncMicMuted(): void {
     if (this.state.microphone) {
       const micmuted = this.state.microphone.muted()
       if (micmuted !== this.state.micmuted) this.setState({ micmuted })
     }
   }
 
-  backgroundRemSync() {
+  private backgroundRemSync(): void {
     if (this.state.camera) {
       const off = this.state.camBackgroundRemOff
       const color = this.state.camBackgroundRemColor
@@ -123,17 +227,18 @@ export class VideoControl extends Component {
     // do nothing otherwise
   }
 
-  speakerToggle() {
+  private speakerToggle(): void {
     if (this.props.speakerset) {
       const spkmuted = this.state.spkmuted
       if (spkmuted) this.props.speakerset.muteOff()
       else this.props.speakerset.muteOn()
       const avinterf =
         this.avinterf || (this.avinterf = AVInterface.getInterface())
+      if (!avinterf) return
       avinterf
         .getAVDevices()
         .then((avdevices) => this.setState({ avdevices }))
-        .catch((error) => {
+        .catch((error: unknown) => {
           console.log('Avdevices error:', error)
         })
       if (!avinterf.getSpeakerDeviceId()) {
@@ -144,7 +249,7 @@ export class VideoControl extends Component {
               audiooutid: avinterf.getSpeakerDeviceId()
             })
           })
-          .catch((error) => {
+          .catch((error: unknown) => {
             console.log('getSpeakerDevice', error)
           })
       }
@@ -156,7 +261,7 @@ export class VideoControl extends Component {
     }
   }
 
-  micToggle() {
+  private micToggle(): void {
     if (this.state.microphone) {
       const micmuted = this.state.micmuted
       if (micmuted) this.state.microphone.muteOff()
@@ -166,10 +271,14 @@ export class VideoControl extends Component {
       if (!this.props.receiveOnly) {
         this.microphoneStart()
           .then((mic) => {
-            mic.muteOff()
-            this.setState({ micmuted: false })
+            if (mic) {
+              mic.muteOff()
+              this.setState({ micmuted: false })
+            }
           })
-          .catch((error) => console.log('Problem with microphone start', error))
+          .catch((error: unknown) =>
+            console.log('Problem with microphone start', error)
+          )
       } else {
         // no settings in receive only mode
         this.setState({ micmuted: false })
@@ -177,7 +286,7 @@ export class VideoControl extends Component {
     }
   }
 
-  camToggle() {
+  private camToggle(): void {
     if (this.state.camera) {
       const cammuted = this.state.cameramuted
       if (cammuted) this.state.camera.videoOn()
@@ -187,10 +296,14 @@ export class VideoControl extends Component {
       if (!this.props.receiveOnly) {
         this.cameraStart()
           .then((camera) => {
-            camera.videoOn()
-            this.setState({ cameramuted: false })
+            if (camera) {
+              camera.videoOn()
+              this.setState({ cameramuted: false })
+            }
           })
-          .catch((error) => console.log('Problem with camera start', error))
+          .catch((error: unknown) =>
+            console.log('Problem with camera start', error)
+          )
       } else {
         // no settings in receive only mode
         this.setState({ cameramuted: false })
@@ -198,12 +311,12 @@ export class VideoControl extends Component {
     }
   }
 
-  tvToggle() {
+  private tvToggle(): void {
     const tvoff = this.state.tvoff
     this.setState({ tvoff: !tvoff })
   }
 
-  componentDidMount() {
+  componentDidMount(): void {
     navigator.mediaDevices.ondevicechange = this.devicesChanged
     this.syncSpkMuted()
     if (this.props.avstate) {
@@ -233,7 +346,7 @@ export class VideoControl extends Component {
       }
     }
     this.setState({ supportedMedia: AVInterface.queryMediaSupported() })
-    AVInterface.getInterface().addTransportStateListener(
+    AVInterface.getInterface()?.addTransportStateListener(
       this.transportStateUpdate
     )
     if (navigator.permissions) {
@@ -249,7 +362,7 @@ export class VideoControl extends Component {
             this.setState({ cameraPermit: result.state })
           })
         })
-        .catch((error) => {
+        .catch(() => {
           console.log('Problem querying camera permissions')
         })
       navigator.permissions
@@ -263,14 +376,14 @@ export class VideoControl extends Component {
             this.setState({ microPermit: result.state })
           })
         })
-        .catch((error) => {
+        .catch(() => {
           console.log('Problem querying camera permissions')
         })
     }
   }
 
-  componentWillUnmount() {
-    delete navigator.mediaDevices.ondevicechange
+  componentWillUnmount(): void {
+    navigator.mediaDevices.ondevicechange = null
     if (this.state.camera) {
       this.state.camera.close()
       this.setState({ camera: undefined })
@@ -279,12 +392,15 @@ export class VideoControl extends Component {
       this.state.microphone.close()
       this.setState({ microphone: undefined })
     }
-    AVInterface.getInterface().removeTransportStateListener(
+    AVInterface.getInterface()?.removeTransportStateListener(
       this.transportStateUpdate
     )
   }
 
-  componentDidUpdate(prevProps, prevState, snapshot) {
+  componentDidUpdate(
+    prevProps: VideoControlProps,
+    prevState: VideoControlState
+  ): void {
     if (prevProps.id !== this.props.id && this.state.camera) {
       if (this.props.id) this.state.camera.setDestId(this.props.id)
     }
@@ -365,13 +481,15 @@ export class VideoControl extends Component {
       this.backgroundRemSync()
   }
 
-  async devicesChanged(event) {
+  private async devicesChanged(): Promise<void> {
     const avinterf =
       this.avinterf || (this.avinterf = AVInterface.getInterface())
+    if (!avinterf) return
     console.log('devicechanged')
     try {
       const devices = await avinterf.getAVDevices()
       this.setState({ avdevices: devices })
+      if (!devices) return
       // video
       const vidind = devices.findIndex(
         (el) => this.state.videoid === el.deviceId && el.kind === 'videoinput'
@@ -415,11 +533,12 @@ export class VideoControl extends Component {
     }
   }
 
-  async cameraStart() {
-    let cam
+  private async cameraStart(): Promise<AVVideoInputStream | null | undefined> {
+    let cam: AVVideoInputStream | undefined
     try {
       const avinterf =
         this.avinterf || (this.avinterf = AVInterface.getInterface())
+      if (!avinterf) return null
       console.log('before openVideoCamera')
       const supported = AVInterface.queryMediaSupported()
       if (!supported.videoin) {
@@ -427,8 +546,8 @@ export class VideoControl extends Component {
       }
       const cameraobj = avinterf.openVideoCamera()
 
-      cam = cameraobj
-      cam = await cam
+      cam = await cameraobj
+      if (!cam) return null
       cam.buildOutgoingPipeline()
 
       if (this.props.id) cam.setDestId(this.props.id)
@@ -443,24 +562,29 @@ export class VideoControl extends Component {
     return cam
   }
 
-  startScreencast({ desktopElement, videoDevice }) {
+  private startScreencast({
+    desktopElement,
+    videoDevice
+  }: OpenScreenCastOptions): void {
     try {
       const avinterf =
         this.avinterf || (this.avinterf = AVInterface.getInterface())
+      if (!avinterf) return
       const supported = AVInterface.queryMediaSupported()
       if (!supported.screencastin) {
-        return null
+        return
       }
       if (!this.state.screencast) {
         avinterf
           .openScreenCast({ desktopElement, videoDevice })
           .then((screencastobj) => {
+            if (!screencastobj) return
             screencastobj.buildOutgoingPipeline()
             screencastobj.videoOn()
             if (this.props.id) screencastobj.setDestId(this.props.id)
             this.setState({ screencast: screencastobj, screencastMute: false })
           })
-          .catch((error) => {
+          .catch((error: unknown) => {
             console.log('Problem opening screencast', error)
           })
       } else {
@@ -473,7 +597,7 @@ export class VideoControl extends Component {
     }
   }
 
-  stopScreencast() {
+  private stopScreencast(): void {
     try {
       if (this.state.screencast) {
         this.state.screencast.videoOff()
@@ -484,11 +608,14 @@ export class VideoControl extends Component {
     }
   }
 
-  async microphoneStart() {
-    let mic
+  private async microphoneStart(): Promise<
+    AVMicrophoneStream | null | undefined
+  > {
+    let mic: AVMicrophoneStream | undefined
     try {
       const avinterf =
         this.avinterf || (this.avinterf = AVInterface.getInterface())
+      if (!avinterf) return null
       console.log('before openAudioMicrophone')
       const supported = AVInterface.queryMediaSupported()
       if (!supported.audioin) {
@@ -496,8 +623,8 @@ export class VideoControl extends Component {
       }
       const microphoneobj = avinterf.openAudioMicrophone()
 
-      mic = microphoneobj
-      mic = await mic
+      mic = await microphoneobj
+      if (!mic) return null
       mic.buildOutgoingPipeline()
 
       if (this.props.id) mic.setDestId(this.props.id)
@@ -511,7 +638,7 @@ export class VideoControl extends Component {
     return mic
   }
 
-  setVideoSrc(id, nosave) {
+  private setVideoSrc(id: string, nosave?: boolean): void {
     console.log('setVideoSrc', id)
     if (this.videoop) this.videoop.hide()
     try {
@@ -522,7 +649,7 @@ export class VideoControl extends Component {
     this.setState({ videoid: id })
   }
 
-  setAudioSrc(id, nosave) {
+  private setAudioSrc(id: string, nosave?: boolean): void {
     console.log('setAudioSrc', id)
     if (this.audioop) this.audioop.hide()
     try {
@@ -534,26 +661,30 @@ export class VideoControl extends Component {
     this.setState({ audioid: id })
   }
 
-  setAudioOut(id, nosave) {
+  private setAudioOut(id: string, nosave?: boolean): void {
     console.log('setAudioOut', id)
     if (this.audiooutop) this.audiooutop.hide()
     try {
       const avinterf =
         this.avinterf || (this.avinterf = AVInterface.getInterface())
-      avinterf.switchSpeaker(id, nosave)
+      if (avinterf) avinterf.switchSpeaker(id, nosave)
     } catch (error) {
       console.log('setAudioOut failed', error)
     }
     this.setState({ audiooutid: id })
   }
 
-  render() {
+  render(): React.ReactElement {
     const devices = this.state.avdevices || []
-    const labelGenerator = (label, index, replTitle) => {
+    const labelGenerator = (
+      label: string,
+      index: number,
+      replTitle: string
+    ): string => {
       if (typeof label === 'string' && label !== '') return label
       return replTitle + ' ' + index
     }
-    const videosrc = devices
+    const videosrc: DeviceDropdownOption[] = devices
       .filter((el) => el.kind === 'videoinput')
       .map((el, index) => ({
         label: labelGenerator(el.label, index, 'Video Input'),
@@ -561,7 +692,7 @@ export class VideoControl extends Component {
       }))
     console.log('videosrc', videosrc)
     console.log('videoid', this.state.videoid)
-    const audiosrc = devices
+    const audiosrc: DeviceDropdownOption[] = devices
       .filter((el) => el.kind === 'audioinput')
       .map((el, index) => ({
         label: labelGenerator(el.label, index, 'Audio Input'),
@@ -569,7 +700,7 @@ export class VideoControl extends Component {
       }))
     console.log('audiosrc', audiosrc)
     console.log('audioid', this.state.audioid)
-    const audioout = devices
+    const audioout: DeviceDropdownOption[] = devices
       .filter((el) => el.kind === 'audiooutput')
       .map((el, index) => ({
         label: labelGenerator(el.label, index, 'Audio Output'),
@@ -578,16 +709,19 @@ export class VideoControl extends Component {
     console.log('audioout', audioout, devices)
     console.log('audiooutid', this.state.audiooutid)
 
-    const backgroundRemove = this.state.camBackgroundRemOff
+    const backgroundRemove: BackgroundRemoveOptionValue = this.state
+      .camBackgroundRemOff
       ? 'off'
       : this.state.camBackgroundRemType
-    const backRemOptions = [
+    const backRemOptions: BackgroundRemoveOption[] = [
       { label: 'Off', value: 'off' },
       { label: 'Blur', value: 'blur' },
       { label: 'Color', value: 'color' }
     ]
 
-    const backgroundRemoveTemplate = (option) => {
+    const backgroundRemoveTemplate = (
+      option: BackgroundRemoveOption
+    ): React.ReactElement => {
       if (option.value === 'color')
         return (
           <ColorPicker
@@ -606,12 +740,12 @@ export class VideoControl extends Component {
 
     const removeBackgroundActivated = true // deactivate as long as upstrean MediaPipe is broken
 
-    let coninfo
+    let coninfo: React.ReactElement | undefined
     if (this.state.transportstate || this.props.numUsers) {
       const ts = this.state.transportstate
       coninfo = (
         <React.Fragment>
-          {this.props.numUsers > 1 && (
+          {(this.props.numUsers ?? 0) > 1 && (
             <React.Fragment>
               <i className='coninfoicon pi pi-user'></i>{' '}
               {this.props.numUsers}{' '}
@@ -656,11 +790,11 @@ export class VideoControl extends Component {
             className={this.state.cameramuted ? deselbuttonCls : selbuttonCls}
             onClick={(e) => {
               if (this.vophid) {
-                this.videoop.show(e)
+                this.videoop?.show(e, e.currentTarget)
                 if (this.videoopclean) clearTimeout(this.videoopclean)
                 this.videoopclean = setTimeout(() => {
                   clearTimeout(this.videoopclean)
-                  if (!this.vophid) this.videoop.hide(e)
+                  if (!this.vophid) this.videoop?.hide()
                 }, 15000)
               }
               if (!this.vophid || this.state.cameramuted) this.camToggle()
@@ -672,7 +806,7 @@ export class VideoControl extends Component {
             icon={<FontAwesomeIcon icon={faTv} />}
             id='bt-tv'
             className={this.state.tvoff ? deselbuttonCls : selbuttonCls}
-            onClick={(e) => {
+            onClick={() => {
               this.tvToggle()
             }}
           ></Button>
@@ -690,11 +824,11 @@ export class VideoControl extends Component {
             className={this.state.micmuted ? deselbuttonCls : selbuttonCls}
             onClick={(e) => {
               if (this.aophid) {
-                this.audioop.show(e)
+                this.audioop?.show(e, e.currentTarget)
                 if (this.audioopclean) clearTimeout(this.audioopclean)
                 this.audioopclean = setTimeout(() => {
                   clearTimeout(this.audioopclean)
-                  if (!this.aophid) this.audioop.hide(e)
+                  if (!this.aophid) this.audioop?.hide()
                 }, 15000)
               }
               if (!this.aophid || this.state.micmuted) this.micToggle()
@@ -712,11 +846,11 @@ export class VideoControl extends Component {
             className={this.state.spkmuted ? deselbuttonCls : selbuttonCls}
             onClick={(e) => {
               if (this.aopohid && AVInterface.canSwitchSpeaker()) {
-                this.audiooutop.show(e)
+                this.audiooutop?.show(e, e.currentTarget)
                 if (this.audiooutopclean) clearTimeout(this.audiooutopclean)
                 this.audiooutopclean = setTimeout(() => {
                   clearTimeout(this.audiooutopclean)
-                  if (!this.aopohid) this.audiooutop.hide(e)
+                  if (!this.aopohid) this.audiooutop?.hide()
                 }, 15000)
               }
               if (
@@ -741,20 +875,20 @@ export class VideoControl extends Component {
               }
               onClick={(e) => {
                 if (this.scophid) {
-                  this.screencastop.show(e)
+                  this.screencastop?.show(e, e.currentTarget)
                   if (this.screencastopclean)
                     clearTimeout(this.screencastopclean)
                   this.screencastopclean = setTimeout(() => {
                     clearTimeout(this.screencastopclean)
-                    if (!this.scophid) this.screencastop.hide(e)
+                    if (!this.scophid) this.screencastop?.hide()
                   }, 10000)
                   const avinterf =
                     this.avinterf ||
                     (this.avinterf = AVInterface.getInterface())
                   avinterf
-                    .getAVDevices()
+                    ?.getAVDevices()
                     .then((avdevices) => this.setState({ avdevices }))
-                    .catch((error) =>
+                    .catch((error: unknown) =>
                       console.log('Problem getavdevices', error)
                     )
                 }
@@ -810,8 +944,12 @@ export class VideoControl extends Component {
             </React.Fragment>
           )}
         <OverlayPanel
-          ref={(el) => (this.videoop = el)}
-          onShow={() => (this.vophid = false)}
+          ref={(el) => {
+            this.videoop = el
+          }}
+          onShow={() => {
+            this.vophid = false
+          }}
           onHide={() => {
             if (this.videoopclean) clearTimeout(this.videoopclean)
             this.vophid = true
@@ -873,8 +1011,12 @@ export class VideoControl extends Component {
           )}
         </OverlayPanel>
         <OverlayPanel
-          ref={(el) => (this.audioop = el)}
-          onShow={() => (this.aophid = false)}
+          ref={(el) => {
+            this.audioop = el
+          }}
+          onShow={() => {
+            this.aophid = false
+          }}
           onHide={() => {
             this.aophid = true
             if (this.audioopclean) clearTimeout(this.audioopclean)
@@ -913,8 +1055,12 @@ export class VideoControl extends Component {
           )}
         </OverlayPanel>
         <OverlayPanel
-          ref={(el) => (this.audiooutop = el)}
-          onShow={() => (this.aopohid = false)}
+          ref={(el) => {
+            this.audiooutop = el
+          }}
+          onShow={() => {
+            this.aopohid = false
+          }}
           onHide={() => {
             this.aopohid = true
             if (this.audiooutopclean) clearTimeout(this.audiooutopclean)
@@ -932,8 +1078,12 @@ export class VideoControl extends Component {
           />
         </OverlayPanel>
         <OverlayPanel
-          ref={(el) => (this.screencastop = el)}
-          onShow={() => (this.scophid = false)}
+          ref={(el) => {
+            this.screencastop = el
+          }}
+          onShow={() => {
+            this.scophid = false
+          }}
           onHide={() => {
             if (this.screencastopclean) clearTimeout(this.screencastopclean)
             this.scophid = true
@@ -948,8 +1098,8 @@ export class VideoControl extends Component {
                   key='bt-screen-share'
                   icon={fiScreenCast}
                   label='Select source'
-                  onClick={(event) => {
-                    this.screencastop.hide()
+                  onClick={() => {
+                    this.screencastop?.hide()
                     this.startScreencast({ desktopElement: true })
                   }}
                 />
@@ -970,8 +1120,8 @@ export class VideoControl extends Component {
                   key='bt-camera-share'
                   icon={<FontAwesomeIcon icon={faVideo} />}
                   label='Cast video'
-                  onClick={(event) => {
-                    this.screencastop.hide()
+                  onClick={() => {
+                    this.screencastop?.hide()
                     this.startScreencast({
                       videoDevice: this.state.screencastid
                     })
@@ -987,8 +1137,8 @@ export class VideoControl extends Component {
               key='bt-screen-share'
               icon={fiScreenCast}
               label='Stop casting'
-              onClick={(event) => {
-                this.screencastop.hide()
+              onClick={() => {
+                this.screencastop?.hide()
                 this.stopScreencast()
               }}
             />

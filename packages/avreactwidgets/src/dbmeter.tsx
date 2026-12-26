@@ -16,36 +16,48 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 import React, { Component } from 'react'
+import type { AVMicrophoneStream } from '@fails-components/avcore'
 
-export class DbMeter extends Component {
-  constructor(args) {
-    super(args)
-    this.state = {}
+export interface DbMeterProps {
+  microphone?: AVMicrophoneStream | null
+}
+
+export interface DbMeterState {
+  db: number
+}
+
+export class DbMeter extends Component<DbMeterProps, DbMeterState> {
+  constructor(props: DbMeterProps) {
+    super(props)
+    this.state = { db: -100 }
     this.dbUpdate = this.dbUpdate.bind(this)
   }
 
-  componentDidMount() {
+  componentDidMount(): void {
     if (this.props.microphone) this.props.microphone.registerDB(this.dbUpdate)
   }
 
-  componentDidUpdate(prevProps, prevState, snapshot) {
+  componentDidUpdate(prevProps: DbMeterProps): void {
     if (this.props.microphone !== prevProps.microphone) {
       if (prevProps.microphone) prevProps.microphone.unregisterDB(this.dbUpdate)
       if (this.props.microphone) this.props.microphone.registerDB(this.dbUpdate)
     }
   }
 
-  componentWillUnmount() {
+  componentWillUnmount(): void {
     if (this.props.microphone) this.props.microphone.unregisterDB(this.dbUpdate)
   }
 
-  dbUpdate(db) {
+  private dbUpdate(db: number): void {
     if (this.state.db !== db) this.setState({ db })
   }
 
-  render() {
-    let height = Math.max(Math.min(((this.state.db - -70) / 40) * 100, 100), 0)
-    height = height + '%'
+  render(): React.ReactElement {
+    const heightPercent = Math.max(
+      Math.min(((this.state.db - -70) / 40) * 100, 100),
+      0
+    )
+    const height = heightPercent + '%'
     return (
       <div
         style={{

@@ -20,6 +20,7 @@
     { "path": "./packages/avkeystore" },
     { "path": "./packages/avcomponents" },
     { "path": "./packages/avcore" },
+    { "path": "./packages/avreactwidgets" },
     { "path": "./packages/commonhandler" },
     { "path": "./packages/config" },
     { "path": "./packages/data" },
