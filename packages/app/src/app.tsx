@@ -18,15 +18,17 @@
 */
 
 import React, { Component, Fragment } from 'react'
+/* eslint-disable import/extensions */
 import { Button } from 'primereact/button'
 import { ProgressSpinner } from 'primereact/progressspinner'
 import { Card } from 'primereact/card'
 import { Tree } from 'primereact/tree'
+import type TreeNode from 'primereact/treenode'
 import { InputText } from 'primereact/inputtext'
-import { PictureSelect } from './pictureselect.jsx'
 import { ScrollPanel } from 'primereact/scrollpanel'
 import { Dropdown } from 'primereact/dropdown'
 import { Calendar } from 'primereact/calendar'
+import type { CalendarProps } from 'primereact/calendar'
 import { Dialog } from 'primereact/dialog'
 import { Toast } from 'primereact/toast'
 import { FileUpload } from 'primereact/fileupload'
@@ -38,13 +40,42 @@ import { MultiSelect } from 'primereact/multiselect'
 import { DataTable } from 'primereact/datatable'
 import { Column } from 'primereact/column'
 import { Chips } from 'primereact/chips'
+import type TooltipOptions from 'primereact/tooltip/tooltipoptions'
+/* eslint-enable import/extensions */
+import { PictureSelect } from './pictureselect.tsx'
+import type { PictureSelectItem } from './pictureselect.tsx'
 // eslint-disable-next-line camelcase
 import jwt_decode from 'jwt-decode'
 import axios from 'axios'
+import type { AxiosRequestConfig } from 'axios'
 import moment from 'moment'
 import Pica from 'pica'
 import ImageBlobReduce from 'image-blob-reduce'
-import { PDFGenerator } from './pdfgenerator'
+import { PDFGenerator } from './pdfgenerator.ts'
+import type {
+  PDFBackgroundInfo,
+  PDFBoardData,
+  PDFGeneratorOptions,
+  PDFLectureInfo
+} from './pdfgenerator.ts'
+import type {
+  ApiErrorResponse,
+  AppTokenPayload,
+  AppVersion,
+  CloudStatusResponse,
+  CourseDetailsPatch,
+  LectureCopyRequest,
+  LectureDetailsPatch,
+  LectureDetailsResponse,
+  LecturePictureInfo,
+  LectureSummary,
+  MessageResponse,
+  NotebookDownloadMode,
+  NotebookPatch,
+  PollPatch,
+  PollRemovePatch,
+  TokenResponse
+} from '@fails-components/data/app-api-types'
 import fileDownload from 'js-file-download'
 import { UAParser } from 'ua-parser-js'
 import { FailsConfig } from '@fails-components/config'
@@ -54,6 +85,7 @@ import failsLogoExp from './logo/logo2exp.svg'
 import failsLogoLongExp from './logo/logo1exp.svg'
 import powerByJupyterLogo from './jupyterlogo/poweredbyjupyter-rec-lightbg.svg'
 import Dexie from 'dexie'
+import type { Table } from 'dexie'
 import JSZip from 'jszip'
 import QrScanner from 'qr-scanner'
 import { JupyterEdit } from '@fails-components/jupyter-react-edit'
@@ -124,31 +156,233 @@ addLocale('de', {
 })
 locale('de')
 
-const jupyterProxyDomains =
+const jupyterProxyDomains: string[] =
   import.meta.env.REACT_APP_JUPYTER_PROXY_DOMAINS.split(' ').map(
     (el) => 'https://' + el
   )
 
-class QRScan extends Component {
-  constructor(args) {
-    super(args)
-    this.state = {}
-    this.state.qron = false
+type QRScanCallback = (result: string) => void
 
-    this.videoele = React.createRef()
+interface QRScanProps {
+  onScan: QRScanCallback
+}
+
+interface QRScanState {
+  qron: boolean
+  nocamera?: boolean
+}
+
+interface StoredLecture {
+  uuid: string
+  title?: string
+  coursetitle?: string
+  instructors?: string[]
+  boards?: string[]
+}
+
+interface StoredLectureBoard {
+  uuidboard: string
+  uuid: string
+  board: string | number
+  boarddata: ArrayBuffer
+}
+
+type FailsDatabase = Dexie & {
+  lectures: Table<StoredLecture, string>
+  lectureboards: Table<StoredLectureBoard, string>
+}
+
+interface AppSupportInfo {
+  text?: string
+  url?: string
+}
+
+interface AppConfigJson {
+  maintenance?: { message?: string }
+  support?: AppSupportInfo
+}
+
+interface ProxyConfigJson {
+  allowedSites?: string[]
+}
+
+interface PrivacyConfigJson {
+  dataProcessingAgreementURL?: string
+  dataProcessingAgreementLabel?: string
+  imprintURL?: string
+  imprintLabel?: string
+}
+
+interface PDFDataResponse extends ApiErrorResponse {
+  info: PDFLectureInfo & {
+    backgroundpdf?: PDFBackgroundInfo & { none?: boolean }
+    usedpictures: LecturePictureInfo[]
+  }
+  boards: PDFBoardData[]
+}
+
+type JupyterDocument = NonNullable<
+  React.ComponentProps<typeof JupyterEdit>['document']
+>
+
+interface JupyterAppletEntry {
+  appname?: string
+  appid?: string
+  [key: string]: unknown
+}
+
+interface JupyterFailsAppMetadata {
+  applets?: JupyterAppletEntry[]
+  [key: string]: unknown
+}
+
+interface AppJupyterState {
+  dirty?: boolean
+  failsApp?: JupyterFailsAppMetadata
+  kernelspec?: Record<string, unknown>
+}
+
+interface SelectedJupyterApp {
+  appname: string
+  appid?: string
+}
+
+interface PDFGenerateState {
+  message: string
+  filetype: 'PDF' | 'RAW'
+  pdf?: Uint8Array
+  zip?: Uint8Array
+}
+
+interface PollTreeNode extends TreeNode {
+  id: string
+  type: 'question' | 'answer' | 'add'
+  name?: string
+  note?: string
+  parentid?: string
+  multi?: boolean
+  children?: PollTreeNode[]
+}
+
+interface JupyterTreeNode extends TreeNode {
+  id: string
+  type: 'notebook' | 'app' | 'upload'
+  name?: string
+  filename?: string
+  url?: string
+  date?: moment.Moment
+  presentDownload?: NotebookDownloadMode
+  note?: string
+  ipynbid?: string
+  presentToStudents?: boolean
+  children?: JupyterTreeNode[]
+}
+
+interface LectureTreeNode extends TreeNode {
+  type: 'folder' | 'lecture'
+  children?: LectureTreeNode[]
+}
+
+interface PrimeReactFile extends File {
+  objectURL?: string
+}
+
+interface PDFGenerateOptions {
+  color: boolean
+  lectureuuid?: string
+}
+
+interface JupyterLicensePackage {
+  name?: string
+  versionInfo?: string
+  licenseId?: string
+  extractedText?: string
+}
+
+interface JupyterLicenseBundle {
+  packages?: JupyterLicensePackage[]
+}
+
+interface JupyterLicensesResponse {
+  licenses: {
+    bundles: Record<string, JupyterLicenseBundle>
+  }
+}
+
+type AppProps = Record<string, never>
+
+interface AppState {
+  token?: string
+  decodedtoken?: AppTokenPayload
+  showrenew: number | false
+  requestappversion?: AppVersion
+  requestfeatures: string[]
+  logindia?: boolean
+  logincode: string
+  lectdetail?: LectureDetailsResponse
+  lectures?: LectureSummary[]
+  selLecture: string | null
+  editDisplaynames?: string[]
+  pictIndex: number
+  haslectnotes?: boolean
+  incllectnotes: boolean
+  pdfgenerate?: PDFGenerateState | null
+  polledittext: Record<string, string>
+  ispolledit: Record<string, boolean>
+  polledittextnote: Record<string, string>
+  ispolledittextnote: Record<string, boolean>
+  jupyteredit: boolean
+  jupytereditname: Record<string, string>
+  isjupytereditname: Record<string, boolean>
+  jupytereditnote: Record<string, string>
+  isjupytereditnote: Record<string, boolean>
+  ipynbuploadname?: string
+  jupyterDocument?: JupyterDocument
+  jupyterFilename?: string
+  jupyterId?: string
+  jupyterRerunStartup?: boolean
+  jupyterState?: AppJupyterState
+  selectedJupyterApp?: SelectedJupyterApp
+  cloudstatus?: boolean
+  curcloudstate?: CloudStatusResponse
+  nocamera?: boolean
+  hiddensupport: boolean
+  support?: AppSupportInfo
+  allowedSites?: string[]
+  dataProcessingAgreementURL?: string
+  dataProcessingAgreementLabel?: string
+  imprintURL?: string
+  imprintLabel?: string
+}
+
+class QRScan extends Component<QRScanProps, QRScanState> {
+  private videoele: React.RefObject<HTMLVideoElement | null>
+  private qrscan: QrScanner | null = null
+
+  constructor(props: QRScanProps) {
+    super(props)
+    this.state = {
+      qron: false
+    }
+
+    this.videoele = React.createRef<HTMLVideoElement>()
 
     this.turnQRon = this.turnQRon.bind(this)
   }
 
-  turnQRon() {
+  private async turnQRon(): Promise<void> {
     if (this.videoele.current) {
-      this.qrscan = new QrScanner(this.videoele.current, (result) => {
-        console.log('qrcode scanned', result)
-        this.props.onScan(result)
-      })
-      if (QrScanner.hasCamera()) {
+      this.qrscan = new QrScanner(
+        this.videoele.current,
+        (result) => {
+          console.log('qrcode scanned', result.data)
+          this.props.onScan(result.data)
+        },
+        { returnDetailedScanResult: true }
+      )
+      if (await QrScanner.hasCamera()) {
         console.log('start qr scanning')
-        this.qrscan.start()
+        await this.qrscan.start()
         this.setState({ qron: true })
       } else {
         console.log('no camera')
@@ -159,7 +393,7 @@ class QRScan extends Component {
     }
   }
 
-  turnQRoff() {
+  private turnQRoff(): void {
     if (this.qrscan) {
       this.qrscan.stop()
       this.qrscan.destroy()
@@ -168,11 +402,11 @@ class QRScan extends Component {
     this.setState({ qron: false })
   }
 
-  componentWillUnmount() {
+  componentWillUnmount(): void {
     this.turnQRoff()
   }
 
-  render() {
+  render(): React.JSX.Element {
     return (
       <Fragment>
         {this.state.nocamera && <div>No camera available</div>}
@@ -194,83 +428,96 @@ class QRScan extends Component {
 }
 
 class DBManager {
-  static manager = undefined
+  private static manager: DBManager | undefined = undefined
+  private db: FailsDatabase
+
   constructor() {
-    this.db = new Dexie('FailsDatabase')
+    this.db = new Dexie('FailsDatabase') as FailsDatabase
     this.db.version(1).stores({
       lectures: 'uuid, title, coursetitle', // also includes boards
       lectureboards: 'uuidboard, uuid, board'
     })
   }
 
-  async getLecture(uuid) {
+  public async getLecture(uuid: string): Promise<StoredLecture | undefined> {
     return await this.db.lectures.get(uuid)
   }
 
-  async getBoards(uuid) {
+  public async getBoards(uuid: string): Promise<StoredLectureBoard[]> {
     return await this.db.lectureboards
       .where('uuid')
       .equals(uuid)
       .sortBy('board')
   }
 
-  static getDBManager() {
+  public static getDBManager(): DBManager {
     if (DBManager.manager) return DBManager.manager
     DBManager.manager = new DBManager()
     return DBManager.manager
   }
 }
 
-class App extends Component {
-  constructor(args) {
-    super(args)
-    this.state = {}
+class App extends Component<AppProps, AppState> {
+  private pictureupload: React.RefObject<FileUpload | null>
+  private bgpdfupload: React.RefObject<FileUpload | null>
+  private jupyteredit: React.RefObject<JupyterEdit | null>
+  private messages: Toast | null = null
+  private copyingop: OverlayPanel | null = null
+  private tokentimerid?: number
+  private tokentimeout?: moment.Moment
+  private tokenrenewing = false
 
-    this.state.pictures = null
-    this.state.pictIndex = 0
-    this.state.showrenew = false
-    this.state.selLecture = null
-    this.state.polledittext = {}
-    this.state.ispolledit = {}
-    this.state.polledittextnote = {}
-    this.state.ispolledittextnote = {}
-    this.state.jupytereditname = {}
-    this.state.isjupytereditname = {}
-    this.state.jupytereditnote = {}
-    this.state.isjupytereditnote = {}
-    this.state.logincode = ''
-    this.state.incllectnotes = true
-    this.state.hiddensupport = false
-    this.state.jupyteredit = false
-    this.state.selectedJupyterApp = {
-      appname: 'Edit notebook',
-      appid: undefined
-    }
-    // next line is for lazy developers
-    // this.state.hiddensupport = true
-    this.supportactivate = ''
-
-    this.pictureupload = React.createRef()
-    this.bgpdfupload = React.createRef()
-    this.jupyteredit = React.createRef()
+  constructor(props: AppProps) {
+    super(props)
+    let token: string | undefined
+    let decodedtoken: AppTokenPayload | undefined
+    let requestappversion: AppVersion | undefined
+    let requestfeatures: string[] = []
 
     // get query string
     {
       const search = window.location.search.substring(1) // skip ?
       const pair = search.split('&').find((el) => el.split('=')[0] === 'token')
-      if (pair) this.state.token = pair.split('=')[1]
-      if (this.state.token) {
-        this.state.decodedtoken = jwt_decode(this.state.token)
-        axios.defaults.baseURL = cfg.getURL(
-          'app',
-          this.state.decodedtoken.appversion
-        )
-        this.state.requestappversion = this.state.decodedtoken.appversion
-        this.state.requestfeatures = this.state.decodedtoken.features
+      if (pair) token = pair.split('=')[1]
+      if (token) {
+        decodedtoken = jwt_decode<AppTokenPayload>(token)
+        axios.defaults.baseURL = cfg.getURL('app', decodedtoken.appversion)
+        requestappversion = decodedtoken.appversion
+        requestfeatures = decodedtoken.features ?? []
       }
-      console.log('this.state.decoded', this.state.decodedtoken)
+      console.log('this.state.decoded', decodedtoken)
       console.log('pathname', window.location.pathname)
     }
+
+    this.state = {
+      pictIndex: 0,
+      showrenew: false,
+      selLecture: null,
+      polledittext: {},
+      ispolledit: {},
+      polledittextnote: {},
+      ispolledittextnote: {},
+      jupytereditname: {},
+      isjupytereditname: {},
+      jupytereditnote: {},
+      isjupytereditnote: {},
+      logincode: '',
+      incllectnotes: true,
+      hiddensupport: false,
+      jupyteredit: false,
+      selectedJupyterApp: {
+        appname: 'Edit notebook',
+        appid: undefined
+      },
+      token,
+      decodedtoken,
+      requestappversion,
+      requestfeatures
+    }
+
+    this.pictureupload = React.createRef<FileUpload>()
+    this.bgpdfupload = React.createRef<FileUpload>()
+    this.jupyteredit = React.createRef<JupyterEdit>()
 
     this.pollTemplate = this.pollTemplate.bind(this)
     this.lectureTemplate = this.lectureTemplate.bind(this)
@@ -298,13 +545,13 @@ class App extends Component {
     this.checkTokenRenew = this.checkTokenRenew.bind(this)
   }
 
-  axiosConfig() {
-    const config = {}
+  private axiosConfig(): AxiosRequestConfig {
+    const config: AxiosRequestConfig = {}
     config.headers = { authorization: 'Bearer ' + this.state.token }
     return config
   }
 
-  componentDidMount() {
+  componentDidMount(): void {
     this.renewToken()
     this.getLectureDetails().catch((error) =>
       console.log('Problem get Lectdetails:', error)
@@ -342,12 +589,12 @@ class App extends Component {
       if (!this.state.nocamera) this.setState({ nocamera: true })
     }
     // check for maintenance messages
-    axios({ url: '/config/app.json', baseURL: '/' })
+    axios<AppConfigJson>({ url: '/config/app.json', baseURL: '/' })
       .then((res) => {
         const config = res.data
         console.log('We got an app config', config)
         if (config?.maintenance?.message) {
-          this.messages.show({
+          this.messages?.show({
             severity: 'info',
             sticky: true,
             summary: 'Administrative message',
@@ -367,7 +614,7 @@ class App extends Component {
           error
         )
       })
-    axios({ url: '/config/proxy.json', baseURL: '/' })
+    axios<ProxyConfigJson>({ url: '/config/proxy.json', baseURL: '/' })
       .then((res) => {
         const config = res.data
         console.log('We got a proxy config', config)
@@ -381,7 +628,7 @@ class App extends Component {
           error
         )
       })
-    axios({ url: '/config/privacy.json', baseURL: '/' })
+    axios<PrivacyConfigJson>({ url: '/config/privacy.json', baseURL: '/' })
       .then((res) => {
         const config = res.data
         console.log('We got a privacy config', config)
@@ -408,33 +655,51 @@ class App extends Component {
       })
   }
 
-  onChangeCalendar(e) {
-    console.log('onChangeCal', e)
-    this.patchLectureDetails({ date: e.value })
+  componentWillUnmount(): void {
+    if (this.tokentimerid) {
+      window.clearInterval(this.tokentimerid)
+      delete this.tokentimerid
+    }
   }
 
-  errorMessage(error) {
+  private onChangeCalendar(
+    e: Parameters<NonNullable<CalendarProps['onChange']>>[0]
+  ): void {
+    console.log('onChangeCal', e)
+    if (e.value instanceof Date) {
+      this.patchLectureDetails({ date: e.value })
+    }
+  }
+
+  private errorMessage(error: unknown): void {
     console.log('Error', error)
-    if (this.messages)
+    if (this.messages) {
+      const name = error instanceof Error ? error.name : 'Error'
+      const message = error instanceof Error ? error.message : String(error)
       this.messages.show({
         severity: 'error',
-        summary: error.name,
-        detail: error.message
+        summary: name,
+        detail: message
       })
+    }
   }
 
-  async downloadRawData({ lectureuuid }) {
+  private async downloadRawData({
+    lectureuuid
+  }: {
+    lectureuuid?: string
+  }): Promise<void> {
     this.setState({ pdfgenerate: { message: 'Load data...', filetype: 'RAW' } })
-    const params = {}
+    const params: { lectureuuid?: string } = {}
     if (lectureuuid) params.lectureuuid = lectureuuid
     try {
-      const response = await axios.get('/lecture/pdfdata', {
+      const response = await axios.get<PDFDataResponse>('/lecture/pdfdata', {
         ...this.axiosConfig(),
         params
       })
       if (response) {
         if (response.data.error) {
-          this.messages.show({
+          this.messages?.show({
             severity: 'error',
             summary: 'get /app/lecture/pdfdata failed',
             detail: response.data.error
@@ -443,39 +708,49 @@ class App extends Component {
           console.log('data', response.data)
           const data = response.data
           const usedpictures = data.info?.usedpictures
+          const bgpdfUrl = data.info?.backgroundpdf?.url
+          const bgpdfSha = data.info?.backgroundpdf?.sha
+          const hasBgpdf = Boolean(
+            data.info.backgroundpdfuse &&
+            data.info.backgroundpdf &&
+            !data.info.backgroundpdf.none
+          )
           // remove url
-          if (usedpictures)
-            data.info.usedpictures = usedpictures.map((el) => ({
-              ...el,
-              url: undefined,
-              urlthumb: undefined
-            }))
-          if (data?.info?.backgroundpdf) {
-            data.info.backgroundpdf = {
-              ...data?.info?.backgroundpdf,
-              url: undefined
-            }
+          const exportInfo = {
+            ...data.info,
+            ...(usedpictures && {
+              usedpictures: usedpictures.map((el) => ({
+                ...el,
+                url: undefined,
+                urlthumb: undefined
+              }))
+            }),
+            ...(data.info?.backgroundpdf && {
+              backgroundpdf: {
+                ...data.info.backgroundpdf,
+                url: undefined
+              }
+            })
           }
 
           const zip = new JSZip()
-          zip.file('info.json', JSON.stringify(data.info, null, 2))
+          zip.file('info.json', JSON.stringify(exportInfo, null, 2))
           if (data.boards)
             data.boards.forEach((el) => {
               zip.file(el.name + '.json', JSON.stringify(el, null, 2))
             })
           // now download all pictures
-          await Promise.all(
-            usedpictures.map(async (el) => {
-              const data = await fetch(el.url)
-              zip.file('assets/' + el.sha, data.arrayBuffer())
-            })
-          )
-          if (data.info?.backgroundpdf && !data.info.backgroundpdf.none) {
-            const content = await fetch(data.info.backgroundpdf.url)
-            zip.file(
-              'assets/' + data.info.backgroundpdf.sha,
-              content.arrayBuffer()
+          if (usedpictures) {
+            await Promise.all(
+              usedpictures.map(async (el) => {
+                const picResponse = await fetch(el.url)
+                zip.file('assets/' + el.sha, picResponse.arrayBuffer())
+              })
             )
+          }
+          if (hasBgpdf && bgpdfUrl && bgpdfSha) {
+            const content = await fetch(bgpdfUrl)
+            zip.file('assets/' + bgpdfSha, content.arrayBuffer())
           }
           this.setState({
             pdfgenerate: {
@@ -499,25 +774,30 @@ class App extends Component {
     }
   }
 
-  async pdfGenerate({ color, lectureuuid }) {
+  private async pdfGenerate({
+    color,
+    lectureuuid
+  }: PDFGenerateOptions): Promise<void> {
     this.setState({ pdfgenerate: { message: 'Load data...', filetype: 'PDF' } })
-    const params = {}
+    const params: { lectureuuid?: string } = {}
     if (lectureuuid) params.lectureuuid = lectureuuid
     try {
-      const response = await axios.get('/lecture/pdfdata', {
+      const response = await axios.get<PDFDataResponse>('/lecture/pdfdata', {
         ...this.axiosConfig(),
         params
       })
       if (response) {
         if (response.data.error) {
-          this.messages.show({
+          this.messages?.show({
             severity: 'error',
             summary: 'get /app/lecture/pdfdata failed',
             detail: response.data.error
           })
         } else {
-          response.data.color = color
-          const pdfargs = { ...response.data }
+          const pdfargs: PDFGeneratorOptions = {
+            ...response.data,
+            color
+          }
           if (this.state.haslectnotes && this.state.incllectnotes) {
             this.setState({
               pdfgenerate: {
@@ -526,9 +806,9 @@ class App extends Component {
               }
             })
             const dbman = DBManager.getDBManager()
-            const boards = await dbman.getBoards(
+            const targetUuid =
               lectureuuid || this.state?.decodedtoken?.course?.lectureuuid
-            )
+            const boards = targetUuid ? await dbman.getBoards(targetUuid) : []
             if (boards) {
               pdfargs.boardsnotes = boards.map((el) => ({
                 name: el.board,
@@ -568,25 +848,31 @@ class App extends Component {
     }
   }
 
-  downloadPDF() {
+  private downloadPDF(): void {
     if (!this.state.pdfgenerate) return
 
     if (this.state.pdfgenerate.pdf) {
-      const theblob = new Blob([this.state.pdfgenerate.pdf], {
-        type: 'application/pdf'
-      })
+      const theblob = new Blob(
+        [this.state.pdfgenerate.pdf as Uint8Array<ArrayBuffer>],
+        {
+          type: 'application/pdf'
+        }
+      )
       fileDownload(theblob, 'lecture.pdf')
       this.setState({ pdfgenerate: null })
     } else if (this.state.pdfgenerate.zip) {
-      const theblob = new Blob([this.state.pdfgenerate.zip], {
-        type: 'application/zip'
-      })
+      const theblob = new Blob(
+        [this.state.pdfgenerate.zip as Uint8Array<ArrayBuffer>],
+        {
+          type: 'application/zip'
+        }
+      )
       fileDownload(theblob, 'lecture.zip')
       this.setState({ pdfgenerate: null })
     }
   }
 
-  openNotebookWarn(event) {
+  private openNotebookWarn(): void {
     confirmDialog({
       message:
         'After starting no removal, change or adding of a background PDF is possible, proceed?',
@@ -597,7 +883,7 @@ class App extends Component {
     })
   }
 
-  getAppURL() {
+  private getAppURL(): string {
     let targeturl = cfg.getURL('appweb', this.state?.decodedtoken?.appversion)
     if (targeturl[0] === '/')
       targeturl =
@@ -611,7 +897,7 @@ class App extends Component {
     return appurl
   }
 
-  async openStudentNotes() {
+  private async openStudentNotes(): Promise<void> {
     console.log('open studentnotes')
 
     try {
@@ -633,27 +919,27 @@ class App extends Component {
         targeturl /* +"?token="+response.data.token */,
         '_blank'
       )
-      const response = await axios.get(
+      const response = await axios.get<TokenResponse>(
         '/lecture/studenttoken',
         this.axiosConfig()
       )
       if (response) {
         if (response.data.error) {
-          this.messages.show({
+          this.messages?.show({
             severity: 'error',
             summary: 'get /app/lecture/studenttoken failed',
             detail: response.data.error
           })
-          newwindow.close()
+          newwindow?.close()
         } else {
-          this.messages.show({
+          this.messages?.show({
             severity: 'info',
             summary: 'Open student notes..',
             detail: 'in new tab!'
           })
 
           if (!newwindow) {
-            this.messages.show({
+            this.messages?.show({
               severity: 'error',
               summary: 'opening new window failed!',
               detail: response.data.error
@@ -665,7 +951,7 @@ class App extends Component {
             // newwindow.failstoken = response.data.token;
 
             let postcount = 0
-            const intervalId = setInterval(() => {
+            const intervalId = window.setInterval(() => {
               newwindow.postMessage(
                 { token: response.data.token, purpose: 'notes' },
                 targeturl
@@ -673,7 +959,7 @@ class App extends Component {
               if (postcount === 50) window.clearInterval(intervalId) // if it was not loaded after 10 seconds forget about it
               postcount++
             }, 200)
-            const messageHandle = (event) => {
+            const messageHandle = (event: MessageEvent): void => {
               if (event && event.data && event.data.failsTokenOk) {
                 window.clearInterval(intervalId)
                 window.removeEventListener('message', messageHandle)
@@ -688,7 +974,7 @@ class App extends Component {
     }
   }
 
-  async openNotebook() {
+  private async openNotebook(): Promise<void> {
     console.log('open notebook')
 
     try {
@@ -710,20 +996,20 @@ class App extends Component {
         '_blank'
       )
 
-      const response = await axios.get(
+      const response = await axios.get<TokenResponse>(
         '/lecture/notepadtoken',
         this.axiosConfig()
       )
       if (response) {
         if (response.data.error) {
-          this.messages.show({
+          this.messages?.show({
             severity: 'error',
             summary: 'get /app/lecture/notepadtoken failed',
             detail: response.data.error
           })
-          newwindow.close()
+          newwindow?.close()
         } else {
-          this.messages.show({
+          this.messages?.show({
             severity: 'info',
             summary: 'Open notebook..',
             detail: 'in new tab!'
@@ -733,7 +1019,7 @@ class App extends Component {
           console.log("URL", process.env.REACT_APP_NOTEPAD_BASE_URL); */
 
           if (!newwindow) {
-            this.messages.show({
+            this.messages?.show({
               severity: 'error',
               summary: 'opening new window failed!',
               detail: response.data.error
@@ -744,7 +1030,7 @@ class App extends Component {
             // console.log("token to pass",response.data.token);
             // newwindow.failstoken = response.data.token;
             let postcount = 0
-            const intervalId = setInterval(() => {
+            const intervalId = window.setInterval(() => {
               newwindow.postMessage(
                 { token: response.data.token, purpose: 'lecture' },
                 targeturl
@@ -752,7 +1038,7 @@ class App extends Component {
               if (postcount === 50) window.clearInterval(intervalId) // if it was not loaded after 10 seconds forget about it
               postcount++
             }, 200)
-            const messageHandle = (event) => {
+            const messageHandle = (event: MessageEvent): void => {
               if (event && event.data && event.data.failsTokenOk) {
                 window.clearInterval(intervalId)
                 window.removeEventListener('message', messageHandle)
@@ -767,7 +1053,9 @@ class App extends Component {
     }
   }
 
-  async uploadPicture(input) {
+  private async uploadPicture(input: {
+    files?: PrimeReactFile[]
+  }): Promise<void> {
     if (input.files && input.files.length > 0) {
       if (this.messages)
         this.messages.show({
@@ -779,9 +1067,11 @@ class App extends Component {
       try {
         const picture = input.files[0]
         const supportedMime = ['image/jpeg', 'image/png']
-        let blob
+        let blob: Blob
         if (supportedMime.includes(picture.type)) {
-          blob = await fetch(picture.objectURL).then((r) => r.blob())
+          blob = picture.objectURL
+            ? await fetch(picture.objectURL).then((r) => r.blob())
+            : picture
         } else {
           // use reduce as image converter
           blob = await reduce.toBlob(picture, { max: 1920 })
@@ -790,25 +1080,25 @@ class App extends Component {
 
         const data = new FormData()
         data.append('filename', picture.name)
-        data.append('SIZE_file', blob.size)
+        data.append('SIZE_file', String(blob.size))
         data.append('file', blob)
-        data.append('SIZE_filethumbnail', thumbnail.size)
+        data.append('SIZE_filethumbnail', String(thumbnail.size))
         data.append('filethumbnail', thumbnail)
 
-        const response = await axios.post(
+        const response = await axios.post<ApiErrorResponse>(
           '/lecture/picture',
           data,
           this.axiosConfig()
         )
         if (response) {
           if (response.data.error) {
-            this.messages.show({
+            this.messages?.show({
               severity: 'error',
               summary: 'get /app/lecture/picture failed',
               detail: response.data.error
             })
           } else {
-            this.messages.show({
+            this.messages?.show({
               severity: 'info',
               summary: 'File upload completed',
               detail: 'Picture and thumbnail upload successfully completed!'
@@ -831,7 +1121,7 @@ class App extends Component {
     }
   }
 
-  async uploadBgpdf(input) {
+  private async uploadBgpdf(input: { files?: File[] }): Promise<void> {
     // ok fine we have now to generate a thumbnail
     try {
       let none = true
@@ -846,14 +1136,14 @@ class App extends Component {
         const pdf = input.files[0]
         const blob = new Blob([pdf], { type: 'application/pdf' }) // await fetch(pdf.objectURL).then(r => r.blob());
         data.append('filename', pdf.name)
-        data.append('SIZE_file', blob.size)
+        data.append('SIZE_file', String(blob.size))
         data.append('file', blob)
         none = false
       } else {
-        data.append('none', true)
+        data.append('none', 'true')
       }
 
-      const response = await axios.post(
+      const response = await axios.post<ApiErrorResponse>(
         '/lecture/bgpdf',
         data,
         this.axiosConfig()
@@ -868,7 +1158,7 @@ class App extends Component {
             })
         } else {
           if (!none)
-            this.messages.show({
+            this.messages?.show({
               severity: 'info',
               summary: 'File upload completed',
               detail: 'PDF upload successfully completed!'
@@ -885,8 +1175,17 @@ class App extends Component {
     }
   }
 
-  async uploadJupyter(file) {
+  private async uploadJupyter(
+    file: JupyterDocument | undefined
+  ): Promise<void> {
     if (file) {
+      const filename = this.state.jupyterFilename?.trim()
+      const id = this.state.jupyterId?.trim()
+      const name = this.state.ipynbuploadname?.trim()
+      if (!id || !filename || !name) {
+        this.errorMessage(new Error('Missing notebook metadata'))
+        return
+      }
       if (this.messages)
         this.messages.show({
           severity: 'info',
@@ -898,31 +1197,33 @@ class App extends Component {
         const fileData = JSON.stringify(file)
         const blob = new Blob([fileData], { type: 'application/x-ipynb+json' })
 
+        const metadata = file.metadata as
+          { failsApp?: { applets?: unknown } } | undefined
         const data = new FormData()
-        data.append('filename', this.state.jupyterFilename)
-        data.append('id', this.state.jupyterId)
+        data.append('filename', filename)
+        data.append('id', id)
         data.append(
           'applets',
-          JSON.stringify(file.metadata?.failsApp?.applets || {})
+          JSON.stringify(metadata?.failsApp?.applets || {})
         )
-        data.append('name', this.state.ipynbuploadname)
-        data.append('SIZE_file', blob.size)
+        data.append('name', name)
+        data.append('SIZE_file', String(blob.size))
         data.append('file', blob)
 
-        const response = await axios.post(
+        const response = await axios.post<ApiErrorResponse>(
           '/lecture/ipynb',
           data,
           this.axiosConfig()
         )
         if (response) {
           if (response.data.error) {
-            this.messages.show({
+            this.messages?.show({
               severity: 'error',
               summary: 'get /app/lecture/ipynb failed',
               detail: response.data.error
             })
           } else {
-            this.messages.show({
+            this.messages?.show({
               severity: 'info',
               summary: 'File upload completed',
               detail: 'Jupyter notebook upload completed!'
@@ -939,7 +1240,7 @@ class App extends Component {
     }
   }
 
-  checkTokenRenew() {
+  private checkTokenRenew(): void {
     if (!this.tokentimeout) return
     const delay = this.tokentimeout.diff(moment()).valueOf()
     if (
@@ -947,7 +1248,7 @@ class App extends Component {
       (this.state.showrenew !== false &&
         Math.abs(delay - this.state.showrenew) > 60 * 1000)
     ) {
-      if (this.decodedtoken && this.decodedtoken.maxrenew < 1) {
+      if (this.state.decodedtoken && this.state.decodedtoken.maxrenew < 1) {
         this.tokentimeout = moment() // we can not renew so time out!
         this.setState({ showrenew: -1 })
       }
@@ -961,19 +1262,26 @@ class App extends Component {
     }
   }
 
-  async renewToken() {
+  private async renewToken(): Promise<void> {
     if (this.tokenrenewing) return
     this.tokenrenewing = true
     axios
-      .get('/token', this.axiosConfig())
-      .catch((error) => {
-        console.log('Error', error.toJSON())
-        if (this.messages)
+      .get<TokenResponse>('/token', this.axiosConfig())
+      .catch((error: unknown) => {
+        if (axios.isAxiosError(error)) {
+          console.log('Error', error.toJSON())
+        } else {
+          console.log('Error', error)
+        }
+        if (this.messages) {
+          const name = error instanceof Error ? error.name : 'Error'
+          const message = error instanceof Error ? error.message : String(error)
           this.messages.show({
             severity: 'error',
-            summary: error.name,
-            detail: error.message
+            summary: name,
+            detail: message
           })
+        }
         this.tokenrenewing = false
       })
       .then((response) => {
@@ -991,10 +1299,12 @@ class App extends Component {
               response
             )
           } else {
-            const decodedtoken = jwt_decode(response.data.token)
+            const decodedtoken = jwt_decode<AppTokenPayload>(
+              response.data.token
+            )
             console.log('token details', decodedtoken)
-            // console.log(moment.unix(jwt_decode(response.data.token).exp,"x").format() );
-            this.tokentimeout = moment.unix(decodedtoken.exp, 'x')
+            // console.log(moment.unix(jwt_decode(response.data.token).exp).format() );
+            this.tokentimeout = moment.unix(decodedtoken.exp)
             this.setState({
               token: response.data.token,
               decodedtoken,
@@ -1009,10 +1319,10 @@ class App extends Component {
       })
   }
 
-  async doCopy(para) {
+  private async doCopy(para: LectureCopyRequest): Promise<void> {
     // console.log("post",para);
     try {
-      const response = await axios.post(
+      const response = await axios.post<MessageResponse>(
         '/lecture/copy',
         para,
         this.axiosConfig()
@@ -1037,10 +1347,10 @@ class App extends Component {
     }
   }
 
-  async doAuth(id) {
+  private async doAuth(id: string): Promise<void> {
     console.log('doauth', id)
     try {
-      const response = await axios.post(
+      const response = await axios.post<MessageResponse>(
         '/lecture/auth',
         { id },
         this.axiosConfig()
@@ -1055,8 +1365,7 @@ class App extends Component {
               detail: response.data.error
             })
         } else {
-          this.setState({ logincode: '' })
-          if (this.authop) this.authop.hide()
+          this.setState({ logincode: '', logindia: false })
         }
       }
     } catch (error) {
@@ -1064,10 +1373,9 @@ class App extends Component {
     }
   }
 
-  setToggleRequestAppversion() {
-    let newversion
-    if (this.state.requestappversion === 'stable') newversion = 'experimental'
-    else newversion = 'stable'
+  private setToggleRequestAppversion(): void {
+    const newversion: AppVersion =
+      this.state.requestappversion === 'stable' ? 'experimental' : 'stable'
     this.patchCourseDetails({ appversion: newversion })
       .then(() => {
         this.setState({ requestappversion: newversion })
@@ -1077,7 +1385,7 @@ class App extends Component {
       })
   }
 
-  changeFeatures(value) {
+  private changeFeatures(value: string[]): void {
     const newfeatures = value
     this.patchCourseDetails({ features: newfeatures })
       .then(() => {
@@ -1088,10 +1396,10 @@ class App extends Component {
       })
   }
 
-  async patchCourseDetails(patch) {
+  private async patchCourseDetails(patch: CourseDetailsPatch): Promise<void> {
     // console.log("patch",patch);
     try {
-      const response = await axios.patch(
+      const response = await axios.patch<ApiErrorResponse>(
         '/lecture/course',
         patch,
         this.axiosConfig()
@@ -1116,10 +1424,14 @@ class App extends Component {
     }
   }
 
-  async patchLectureDetails(patch) {
+  private async patchLectureDetails(patch: LectureDetailsPatch): Promise<void> {
     // console.log("patch",patch);
     try {
-      const response = await axios.patch('/lecture', patch, this.axiosConfig())
+      const response = await axios.patch<ApiErrorResponse>(
+        '/lecture',
+        patch,
+        this.axiosConfig()
+      )
       // console.log("patch response", response);
       if (response) {
         if (response.data.error) {
@@ -1140,10 +1452,13 @@ class App extends Component {
     }
   }
 
-  async getLectureDetails() {
-    let uuid
+  private async getLectureDetails(): Promise<void> {
+    let uuid: string | undefined
     try {
-      const response = await axios.get('/lecture', this.axiosConfig())
+      const response = await axios.get<LectureDetailsResponse>(
+        '/lecture',
+        this.axiosConfig()
+      )
       if (response) {
         if (response.data.error) {
           if (this.messages)
@@ -1172,18 +1487,21 @@ class App extends Component {
     }
   }
 
-  async getLectures() {
+  private async getLectures(): Promise<void> {
     try {
-      const response = await axios.get('/lectures', this.axiosConfig())
+      const response = await axios.get<LectureSummary[] | ApiErrorResponse>(
+        '/lectures',
+        this.axiosConfig()
+      )
       if (response) {
-        if (response.data.error) {
+        if (!Array.isArray(response.data) && response.data.error) {
           if (this.messages)
             this.messages.show({
               severity: 'error',
               summary: 'get /app/lectures failed',
               detail: response.data.error
             })
-        } else {
+        } else if (Array.isArray(response.data)) {
           console.log('lectures', response.data)
           this.setState({ lectures: response.data })
         }
@@ -1193,9 +1511,12 @@ class App extends Component {
     }
   }
 
-  async fetchCloudState() {
+  private async fetchCloudState(): Promise<void> {
     try {
-      const response = await axios.get('/cloudstatus', this.axiosConfig())
+      const response = await axios.get<CloudStatusResponse>(
+        '/cloudstatus',
+        this.axiosConfig()
+      )
       if (response) {
         if (response.data.error) {
           if (this.messages)
@@ -1214,9 +1535,11 @@ class App extends Component {
     }
   }
 
-  async jupyterLicense() {
-    const { licenses } = await this.jupyteredit.current.getLicenses()
-    const lines = []
+  private async jupyterLicense(): Promise<void> {
+    if (!this.jupyteredit.current) return
+    const { licenses } =
+      (await this.jupyteredit.current.getLicenses()) as JupyterLicensesResponse
+    const lines: string[] = []
     for (const [key, value] of Object.entries(licenses.bundles)) {
       lines.push(
         key + '\n' + '#'.repeat(key.length) + '\n\n',
@@ -1247,9 +1570,9 @@ class App extends Component {
     URL.revokeObjectURL(url)
   }
 
-  changePoll(changes) {
+  private changePoll(changes: PollPatch): void {
     if (!changes.id) return
-    const tochange = { id: changes.id }
+    const tochange: PollPatch = { id: changes.id }
     if (changes.name) tochange.name = changes.name
     if ('note' in changes) tochange.note = changes.note
     if (changes.parentid) tochange.parentid = changes.parentid
@@ -1258,16 +1581,17 @@ class App extends Component {
     this.patchLectureDetails({ polls: tochange })
   }
 
-  deletePoll(changes) {
+  private deletePoll(changes: PollRemovePatch): void {
     if (!changes.id) return
-    const tochange = { id: changes.id }
+    const tochange: PollRemovePatch = { id: changes.id }
     if (changes.parentid) tochange.parentid = changes.parentid
 
     this.patchLectureDetails({ removepolls: tochange })
   }
 
-  pollTemplate(node) {
-    const ttopts = {
+  private pollTemplate(treeNode: TreeNode): React.ReactNode {
+    const node = treeNode as PollTreeNode
+    const ttopts: TooltipOptions = {
       className: 'teal-tooltip',
       position: 'top',
       showDelay: 1000
@@ -1352,11 +1676,14 @@ class App extends Component {
           <span className='p-buttonset'>
             {!this.state.ispolledit[node.id] ? (
               <Button
-                label={this.maybeUseLatex(node.name)}
                 className='p-button-text p-button-secondary fails-tree'
                 tooltip={'Question text'}
                 tooltipOptions={ttopts}
-              ></Button>
+              >
+                <span className='p-button-label p-c'>
+                  {node.name ? this.maybeUseLatex(node.name) : ''}
+                </span>
+              </Button>
             ) : (
               <React.Fragment>
                 <InputText
@@ -1465,11 +1792,14 @@ class App extends Component {
           <span className='p-buttonset'>
             {!this.state.ispolledit[node.id] ? (
               <Button
-                label={this.maybeUseLatex(node.name)}
                 className='p-button-text p-button-secondary fails-tree'
                 tooltip={'Answer text'}
                 tooltipOptions={ttopts}
-              ></Button>
+              >
+                <span className='p-button-label p-c'>
+                  {node.name ? this.maybeUseLatex(node.name) : ''}
+                </span>
+              </Button>
             ) : (
               <React.Fragment>
                 <InputText
@@ -1553,14 +1883,14 @@ class App extends Component {
     }
   }
 
-  changeApplet(changes) {
+  private changeApplet(changes: NotebookPatch): void {
     if (!changes.id) return
-    const tochange = { id: changes.id }
+    const tochange: NotebookPatch = { id: changes.id }
     if (changes.name) tochange.name = changes.name
     if ('note' in changes) tochange.note = changes.note
     if ('presentDownload' in changes)
       tochange.presentDownload = changes.presentDownload
-    if ('applets' in changes) {
+    if (changes.applets) {
       const appsch = changes.applets
         .map((el) => ({
           presentToStudents: el.presentToStudents,
@@ -1573,7 +1903,8 @@ class App extends Component {
     this.patchLectureDetails({ ipynbs: tochange })
   }
 
-  jupyterTemplate(node) {
+  private jupyterTemplate(treeNode: TreeNode): React.ReactNode {
+    const node = treeNode as JupyterTreeNode
     let isStudent = false
     let canEdit = false
     if (this.state.token && this.state.decodedtoken) {
@@ -1584,7 +1915,7 @@ class App extends Component {
         isStudent = true
       }
     }
-    const ttopts = {
+    const ttopts: TooltipOptions = {
       className: 'teal-tooltip',
       position: 'top',
       showDelay: 1000
@@ -1704,7 +2035,7 @@ class App extends Component {
                       : 'Download'
                   }
                   onChange={() => {
-                    let presentDownload = 'no'
+                    let presentDownload: NotebookDownloadMode = 'no'
                     switch (node.presentDownload) {
                       case 'no':
                         presentDownload = 'download'
@@ -1780,6 +2111,7 @@ class App extends Component {
                 tooltip='Edit notebook'
                 tooltipOptions={ttopts}
                 onClick={() => {
+                  if (!node.url) return
                   fetch(node.url)
                     .then(async (response) => {
                       if (!response.ok)
@@ -1791,7 +2123,7 @@ class App extends Component {
                         )
                       this.setState({
                         jupyterDocument: {
-                          ...(await response.json()),
+                          ...((await response.json()) as JupyterDocument),
                           // eslint-disable-next-line camelcase
                           nbformat_minor: 5
                         },
@@ -1804,16 +2136,17 @@ class App extends Component {
                       })
                     })
                     .catch((error) => {
-                      this.messages.show({
+                      this.messages?.show({
                         severity: 'error',
                         summary: 'Download notebook failed',
-                        detail: error.toString()
+                        detail: String(error)
                       })
                     })
                 }}
               />
             )}
-            {((['download', 'downloadAndEdit'].includes(node.presentDownload) &&
+            {((node.presentDownload &&
+              ['download', 'downloadAndEdit'].includes(node.presentDownload) &&
               isStudent) ||
               canEdit) && (
               <a
@@ -1870,6 +2203,7 @@ class App extends Component {
                 onLabel='Show'
                 offLabel='Hide'
                 onChange={(e) => {
+                  if (!node.ipynbid) return
                   this.changeApplet({
                     id: node.ipynbid,
                     applets: [{ id: node.id, presentToStudents: e.value }]
@@ -1886,6 +2220,7 @@ class App extends Component {
                   className='p-button-text p-button-sm p-button-danger'
                   iconPos='right'
                   onClick={() => {
+                    if (!node.url) return
                     fetch(node.url)
                       .then(async (response) => {
                         if (!response.ok)
@@ -1896,7 +2231,8 @@ class App extends Component {
                               response.statusText
                           )
                         this.setState({
-                          jupyterDocument: await response.json(),
+                          jupyterDocument:
+                            (await response.json()) as JupyterDocument,
                           jupyterFilename: node.filename,
                           ipynbuploadname: node.name || 'Dummy title',
                           jupyterId: node.ipynbid,
@@ -1904,15 +2240,15 @@ class App extends Component {
                           jupyterRerunStartup: true,
                           selectedJupyterApp: {
                             appid: node.id,
-                            appname: node.name
+                            appname: node.name || 'Unnamed applet'
                           }
                         })
                       })
                       .catch((error) => {
-                        this.messages.show({
+                        this.messages?.show({
                           severity: 'error',
                           summary: 'Download notebook failed',
-                          detail: error.toString()
+                          detail: String(error)
                         })
                       })
                   }}
@@ -1924,7 +2260,7 @@ class App extends Component {
       }
       case 'upload': {
         const newId = Math.random().toString(36).slice(2, 11)
-        const fileInputRef = React.createRef()
+        const fileInputRef = React.createRef<HTMLInputElement>()
         return (
           <div>
             <InputText
@@ -1940,7 +2276,7 @@ class App extends Component {
               tooltip='Name for new jupyter notebook'
               tooltipOptions={ttopts}
               className='p-inputtext-sm'
-              size='35'
+              size={35}
             ></InputText>
             {this.state.ipynbuploadname &&
               this.state.ipynbuploadname.toString().length > 0 && (
@@ -1950,6 +2286,15 @@ class App extends Component {
                   tooltip='Create new jupyter notebook'
                   tooltipOptions={ttopts}
                   onClick={() => {
+                    const uploadName = this.state.ipynbuploadname?.trim()
+                    if (!uploadName) {
+                      this.messages?.show({
+                        severity: 'error',
+                        summary: 'Invalid notebook name',
+                        detail: 'Please enter a non-empty notebook name.'
+                      })
+                      return
+                    }
                     this.setState({
                       jupyterDocument: {
                         metadata: {
@@ -1972,9 +2317,8 @@ class App extends Component {
                         cells: []
                       },
                       jupyterFilename:
-                        this.state.ipynbuploadname
-                          .replace(/[^a-zA-Z0-9]/g, '_')
-                          .toLowerCase() + '.ipynb',
+                        uploadName.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase() +
+                        '.ipynb',
                       jupyterId: newId,
                       jupyteredit: true,
                       selectedJupyterApp: undefined
@@ -1982,7 +2326,7 @@ class App extends Component {
                   }}
                 />
               )}
-            {this.state.ipynbuploadname && this.state.ipynbuploadname && (
+            {this.state.ipynbuploadname && (
               <Button
                 icon='pi pi-upload'
                 className='p-button-rounded p-button-text'
@@ -1996,13 +2340,15 @@ class App extends Component {
                   ref={fileInputRef}
                   type='file'
                   onChange={async (e) => {
-                    const files = e.dataTransfer?.files || e.target.files
-                    if (files.length > 0) {
+                    const files = e.target.files
+                    if (files && files.length > 0) {
                       const file = files[0]
                       console.log('File peek', file)
                       try {
                         this.setState({
-                          jupyterDocument: JSON.parse(await file.text()),
+                          jupyterDocument: JSON.parse(
+                            await file.text()
+                          ) as JupyterDocument,
                           jupyterFilename: file.name,
                           jupyterId: newId,
                           jupyteredit: true,
@@ -2025,41 +2371,35 @@ class App extends Component {
       }
 
       default:
+        return null
     }
   }
 
-  lectureTemplate(node) {
-    switch (node.type) {
-      default: {
-        return <b>{node.label}</b>
-      }
-    }
+  private lectureTemplate(node: TreeNode): React.ReactNode {
+    return <b>{node.label}</b>
   }
 
   // latex duplicate to lecture app, maybe move to other package
-  maybeUseLatex(item) {
+  private maybeUseLatex(item: string): string | React.JSX.Element[] {
     return this.detectLatex(item) ? this.convertToLatex(item) : item
   }
 
-  detectLatex(string) {
-    return string.indexOf('$') !== -1
+  private detectLatex(input: string): boolean {
+    return input.indexOf('$') !== -1
   }
 
-  convertToLatex(string) {
-    const retarray = []
+  private convertToLatex(input: string): React.JSX.Element[] {
+    const retarray: React.JSX.Element[] = []
     let secstart = 0
     let seclatex = false
-    for (let curpos = 0; curpos < string.length; curpos++) {
-      const curchar = string.charAt(curpos)
+    for (let curpos = 0; curpos < input.length; curpos++) {
+      const curchar = input.charAt(curpos)
       if (curchar === '$') {
         if (seclatex) {
-          const html = katex.renderToString(
-            string.substring(secstart, curpos),
-            {
-              throwOnError: false,
-              displayMode: false
-            }
-          )
+          const html = katex.renderToString(input.substring(secstart, curpos), {
+            throwOnError: false,
+            displayMode: false
+          })
           retarray.push(
             <span
               key={'latex-' + retarray.length}
@@ -2071,7 +2411,7 @@ class App extends Component {
         } else {
           retarray.push(
             <React.Fragment key={'latex-' + retarray.length}>
-              {string.substring(secstart, curpos - 1)}{' '}
+              {input.substring(secstart, curpos - 1)}{' '}
             </React.Fragment>
           )
           secstart = curpos + 1
@@ -2082,16 +2422,16 @@ class App extends Component {
 
     retarray.push(
       <React.Fragment key={'latex-' + retarray.length}>
-        {string.substring(secstart, string.length)}{' '}
+        {input.substring(secstart, input.length)}{' '}
       </React.Fragment>
     )
 
     return retarray
   }
 
-  render() {
-    let polldata = []
-    let jupyterdata = [
+  render(): React.JSX.Element {
+    let polldata: PollTreeNode[] = []
+    let jupyterdata: JupyterTreeNode[] = [
       /* {
         id: 'jupyterid1',
         key: 'jupyterkey1',
@@ -2112,10 +2452,10 @@ class App extends Component {
         note: 'Chapter 2.1'
       } */
     ]
-    const lecturedata = []
+    const lecturedata: LectureTreeNode[] = []
     if (this.state.lectures) {
-      const lecturebuckets = {}
-      const nobucket = []
+      const lecturebuckets: Record<string, LectureTreeNode> = {}
+      const nobucket: LectureTreeNode[] = []
       this.state.lectures.forEach((el) => {
         let titleadd = ''
         if (el.lms.course_id) {
@@ -2134,8 +2474,8 @@ class App extends Component {
               ' (' + new Date(el.date).getFullYear() + ')'
             titleadd = ' (' + new Date(el.date).toLocaleDateString() + ')'
           }
-          lecturebuckets[el.lms.course_id].children.push({
-            label: el.title + titleadd,
+          lecturebuckets[el.lms.course_id].children?.push({
+            label: (el.title || 'Untitled lecture') + titleadd,
             key: el.uuid,
             type: 'lecture'
           })
@@ -2143,7 +2483,7 @@ class App extends Component {
           if (el.date)
             titleadd = ' (' + new Date(el.date).toLocaleDateString() + ')'
           nobucket.push({
-            label: el.title + titleadd,
+            label: (el.title || 'Untitled lecture') + titleadd,
             key: el.uuid,
             type: 'lecture'
           })
@@ -2153,12 +2493,12 @@ class App extends Component {
       for (const item in lecturebuckets) {
         lecturedata.push(lecturebuckets[item])
       }
-      for (const item in nobucket) {
+      for (const item of nobucket) {
         lecturedata.push(item)
       }
     }
 
-    let picts = []
+    let picts: PictureSelectItem[] = []
 
     let displayname = 'loading...'
     let coursename = 'loading...'
@@ -2178,7 +2518,7 @@ class App extends Component {
 
     let bgpdfrem = false
     let bgpdfup = true
-    let bgpdfname = 'loading...'
+    let bgpdfname: React.ReactNode = 'loading...'
     let helpurl = '/static/docs/docs/students/intro/'
 
     let date = new Date()
@@ -2218,30 +2558,32 @@ class App extends Component {
       if (lectdetail.date) date = new Date(lectdetail.date)
       if (lectdetail.bgpdf) {
         const bgpdf = lectdetail.bgpdf
+        let bgpdfLabel = 'loading...'
         if (bgpdf.sha) {
           bgpdfrem = true
-          bgpdfname = 'Unknown_filename.pdf'
+          bgpdfLabel = 'Unknown_filename.pdf'
         }
         if (bgpdf.name) {
           bgpdfrem = true
-          bgpdfname = bgpdf.name
+          bgpdfLabel = bgpdf.name
         }
-        if (bgpdf.url) {
+        if (bgpdf.none) {
+          bgpdfrem = false
+          bgpdfname = 'None'
+        } else if (bgpdf.url) {
           bgpdfname = (
             <a
               href={bgpdf.url}
               type='application/pdf'
               target='_blank'
-              download={bgpdfname}
+              download={bgpdfLabel}
               rel='noreferrer'
             >
-              {bgpdfname}{' '}
+              {bgpdfLabel}{' '}
             </a>
           )
-        }
-        if (bgpdf.none) {
-          bgpdfrem = false
-          bgpdfname = 'None'
+        } else {
+          bgpdfname = bgpdfLabel
         }
         if (bgpdf.fixed) {
           bgpdfup = false
@@ -2251,7 +2593,7 @@ class App extends Component {
       }
       if (lectdetail.polls) {
         polldata = lectdetail.polls.map((el) => {
-          const toret = {
+          const toret: PollTreeNode = {
             id: el.id,
             key: el.id,
             type: 'question',
@@ -2269,7 +2611,7 @@ class App extends Component {
               name: el2.name
             }))
           }
-          toret.children.push({
+          toret.children?.push({
             id: el.id + 'ADD',
             type: 'add',
             parentid: el.id
@@ -2280,13 +2622,12 @@ class App extends Component {
       polldata.push({ id: 'ADD', type: 'add', key: 'add' })
     }
 
-    const jupyterAppletOptions = () => {
-      const options = this.state.jupyterState.failsApp.applets.map(
-        (el, index) => ({
-          appname: el.appname || 'Applet ' + (index + 1),
-          ...el
-        })
-      )
+    const jupyterAppletOptions = (): SelectedJupyterApp[] => {
+      const applets = this.state.jupyterState?.failsApp?.applets ?? []
+      const options: SelectedJupyterApp[] = applets.map((el, index) => ({
+        ...el,
+        appname: el.appname || 'Applet ' + (index + 1)
+      }))
       options.unshift({
         appname: 'Edit notebook mode',
         appid: undefined
@@ -2328,7 +2669,7 @@ class App extends Component {
     }
 
     if (lectdetail?.ipynbs) {
-      const ipynbs = lectdetail.ipynbs.map((el) => ({
+      const ipynbs: JupyterTreeNode[] = lectdetail.ipynbs.map((el) => ({
         id: el.id,
         key: el.id + 'key',
         url: el.url,
@@ -2336,7 +2677,7 @@ class App extends Component {
         name: el.name,
         filename: el.filename,
         type: 'notebook',
-        date: el.date && moment(el.date),
+        date: el.date ? moment(el.date) : undefined,
         children:
           el.applets?.map?.((applet) => ({
             id: applet.appid,
@@ -2355,19 +2696,26 @@ class App extends Component {
       }))
       jupyterdata = [...ipynbs, ...jupyterdata]
     }
+    const selLecture = this.state.selLecture
     const uaparser = new UAParser()
     const inIframe = window.location !== window.parent.location
     return (
       <React.Fragment>
-        <Toast ref={(el) => (this.messages = el)} position='topleft'>
-          {' '}
-        </Toast>
+        <Toast
+          ref={(el) => {
+            this.messages = el
+          }}
+          position='top-left'
+        />
         <Dialog
           header='Session renewal'
-          visible={this.state.showrenew && this.state.showrenew < 60 * 1000}
+          visible={
+            this.state.showrenew !== false && this.state.showrenew < 60 * 1000
+          }
           closable={false}
+          onHide={() => {}}
           footer={
-            this.state.showrenew > 0 ? (
+            this.state.showrenew !== false && this.state.showrenew > 0 ? (
               <Button
                 label={'Renew token'}
                 className='p-m-2'
@@ -2385,7 +2733,7 @@ class App extends Component {
               />
             </div>
             <div className='p-col-9'>
-              {this.state.showrenew > 0 && (
+              {this.state.showrenew !== false && this.state.showrenew > 0 && (
                 <p>
                   {' '}
                   Your session will expire in less than{' '}
@@ -2393,7 +2741,7 @@ class App extends Component {
                   want to extend the session?
                 </p>
               )}
-              {this.state.showrenew < 0 && (
+              {this.state.showrenew !== false && this.state.showrenew < 0 && (
                 <p> Your session is expired! You have to reload the page!</p>
               )}
             </div>
@@ -2404,8 +2752,9 @@ class App extends Component {
           <Dialog
             header={this.state.pdfgenerate.filetype + ' generation'}
             closable={false}
+            onHide={() => {}}
             style={{ width: '30vw' }}
-            visible={this.state.pdfgenerate}
+            visible={Boolean(this.state.pdfgenerate)}
             footer={
               this.state.pdfgenerate.pdf || this.state.pdfgenerate.zip ? (
                 <Button
@@ -2463,7 +2812,7 @@ class App extends Component {
                         value={this.state.editDisplaynames}
                         onChange={({ value }) => {
                           if (
-                            value?.length >= 1 &&
+                            (value?.length ?? 0) >= 1 &&
                             value?.includes?.(displayname)
                           ) {
                             this.setState({ editDisplaynames: value })
@@ -2497,7 +2846,7 @@ class App extends Component {
                       {' '}
                       {displaynames}{' '}
                       {editlecturers &&
-                        lectdetail.ownersdisplaynames?.length > 1 && (
+                        (lectdetail?.ownersdisplaynames?.length ?? 0) > 1 && (
                           <Button
                             icon='pi pi-pencil'
                             className='p-button-text p-button-sm'
@@ -2505,7 +2854,7 @@ class App extends Component {
                             tooltip={'Edit lecturers'}
                             onClick={() => {
                               this.setState({
-                                editDisplaynames: lectdetail.ownersdisplaynames
+                                editDisplaynames: lectdetail?.ownersdisplaynames
                               })
                             }}
                           />
@@ -2633,7 +2982,6 @@ class App extends Component {
                         )}
                         {!this.state.haslectnotes && inIframe && (
                           <Button
-                            href={this.getAppURL()}
                             className='p-button-text p-button-sm p-button-outlined'
                             label='For your notes press here for fullpage FAILS window.'
                             onClick={() =>
@@ -2680,8 +3028,6 @@ class App extends Component {
                               <div className='p-col-12'>
                                 <PictureSelect
                                   value={picts}
-                                  item={this.itemGalleriaTemplate}
-                                  thumbnail={this.thumbnailGalleriaTemplate}
                                   activeIndex={this.state.pictIndex}
                                   onItemChange={(e) => {
                                     if (!picts || e.index >= picts.length)
@@ -2715,10 +3061,9 @@ class App extends Component {
                         Read the documentation to get started: <br />
                         <Button
                           icon='pi pi-question'
-                          href={helpurl}
                           label='Documentation'
                           className='p-m-2'
-                          onClick={(event) => {
+                          onClick={() => {
                             window.open(helpurl, '_blank')
                           }}
                         ></Button>
@@ -2730,14 +3075,13 @@ class App extends Component {
                           <div>
                             <Button
                               icon='pi pi-info-circle'
-                              href={this.state.support.url}
                               label='Support page'
                               className='p-m-2'
                               onClick={(event) => {
                                 if (event.ctrlKey || event.metaKey) {
                                   this.setState({ hiddensupport: true })
                                 } else {
-                                  window.open(this.state.support.url, '_blank')
+                                  window.open(this.state.support?.url, '_blank')
                                 }
                               }}
                             ></Button>
@@ -2783,15 +3127,19 @@ class App extends Component {
                                 className='w-full md:w-20rem'
                               />
                               <br />
-                              {this.state.requestappversion !==
+                              {this.state.decodedtoken &&
+                              (this.state.requestappversion !==
                                 this.state.decodedtoken.appversion ||
-                              this.state.requestfeatures.some(
-                                (el) =>
-                                  !this.state.decodedtoken.features.includes(el)
-                              ) ||
-                              this.state.decodedtoken.features.some(
-                                (el) => !this.state.requestfeatures.includes(el)
-                              )
+                                this.state.requestfeatures.some(
+                                  (el) =>
+                                    !this.state.decodedtoken?.features.includes(
+                                      el
+                                    )
+                                ) ||
+                                this.state.decodedtoken.features.some(
+                                  (el) =>
+                                    !this.state.requestfeatures.includes(el)
+                                ))
                                 ? 'Reload required for changes to take effect'
                                 : ''}
                             </div>
@@ -2799,7 +3147,6 @@ class App extends Component {
                         )}
                       </Card>
                     </div>
-                    )
                     {cloudstatus && (
                       <div className='p-col-12 p-md-6'>
                         <Card title='Cloud status'>
@@ -2830,11 +3177,14 @@ class App extends Component {
                             nodeTemplate={this.lectureTemplate}
                             selectionMode='single'
                             selectionKeys={this.state.selLecture}
-                            onSelectionChange={(e) =>
-                              this.setState({ selLecture: e.value })
-                            }
+                            onSelectionChange={(e) => {
+                              const val: unknown = e.value
+                              this.setState({
+                                selLecture: typeof val === 'string' ? val : null
+                              })
+                            }}
                           ></Tree>
-                          {this.state.selLecture && (
+                          {selLecture && (
                             <div className='p-grid'>
                               {!bgpdfixed && (
                                 <div className='p-col-3'>
@@ -2844,7 +3194,7 @@ class App extends Component {
                                     className='p-m-2'
                                     onClick={() =>
                                       this.doCopy({
-                                        fromuuid: this.state.selLecture,
+                                        fromuuid: selLecture,
                                         what: 'all'
                                       })
                                     }
@@ -2858,7 +3208,7 @@ class App extends Component {
                                   className='p-m-2'
                                   onClick={() =>
                                     this.doCopy({
-                                      fromuuid: this.state.selLecture,
+                                      fromuuid: selLecture,
                                       what: 'pictures'
                                     })
                                   }
@@ -2871,7 +3221,7 @@ class App extends Component {
                                   className='p-m-2'
                                   onClick={() =>
                                     this.doCopy({
-                                      fromuuid: this.state.selLecture,
+                                      fromuuid: selLecture,
                                       what: 'polls'
                                     })
                                   }
@@ -2884,7 +3234,7 @@ class App extends Component {
                                   className='p-m-2'
                                   onClick={() =>
                                     this.doCopy({
-                                      fromuuid: this.state.selLecture,
+                                      fromuuid: selLecture,
                                       what: 'ipynbs'
                                     })
                                   }
@@ -2898,7 +3248,7 @@ class App extends Component {
                                   onClick={() =>
                                     this.pdfGenerate({
                                       color: true,
-                                      lectureuuid: this.state.selLecture
+                                      lectureuuid: selLecture
                                     })
                                   }
                                 ></Button>
@@ -2911,7 +3261,7 @@ class App extends Component {
                                     className='p-m-2'
                                     onClick={() =>
                                       this.downloadRawData({
-                                        lectureuuid: this.state.selLecture
+                                        lectureuuid: selLecture
                                       })
                                     }
                                   ></Button>
@@ -2954,7 +3304,7 @@ class App extends Component {
                     src={experimental ? failsLogoLongExp : failsLogoLong}
                     alt='About FAILS'
                     style={{ cursor: 'pointer' }}
-                    onClick={(e) => this.copyingop.toggle(e)}
+                    onClick={(e) => this.copyingop?.toggle(e, null)}
                   />
                 </div>
                 {this.state.dataProcessingAgreementURL && (
@@ -2981,7 +3331,11 @@ class App extends Component {
                   </div>
                 )}
               </div>
-              <OverlayPanel ref={(el) => (this.copyingop = el)}>
+              <OverlayPanel
+                ref={(el) => {
+                  this.copyingop = el
+                }}
+              >
                 <div className='p-grid'>
                   <div className='p-col-3'>
                     <img
@@ -3020,7 +3374,7 @@ class App extends Component {
               </OverlayPanel>
               {cloudstatus && (
                 <Dialog
-                  visible={this.state.cloudstatus}
+                  visible={Boolean(this.state.cloudstatus)}
                   modal={true}
                   closable={true}
                   header={
@@ -3053,7 +3407,6 @@ class App extends Component {
                           value={this.state.curcloudstate.routerDetails}
                           paginator
                           rows={5}
-                          size='small'
                           scrollable
                           scrollHeight='flex'
                           rowsPerPageOptions={[5, 10, 25, 50]}
@@ -3101,7 +3454,6 @@ class App extends Component {
                           value={this.state.curcloudstate.lectureDetails}
                           paginator
                           rows={5}
-                          size='small'
                           scrollable
                           scrollHeight='flex'
                           rowsPerPageOptions={[5, 10, 25, 50]}
@@ -3140,6 +3492,7 @@ class App extends Component {
                   visible={this.state.jupyteredit}
                   modal={true}
                   closable={false}
+                  onHide={() => {}}
                   position='top'
                   className='jupyterDialog'
                   header={
@@ -3187,7 +3540,7 @@ class App extends Component {
                                 )
                                 fileDownload(
                                   theblob,
-                                  this.state.jupyterFilename
+                                  this.state.jupyterFilename ?? 'notebook.ipynb'
                                 )
                               }
                             }}
@@ -3241,7 +3594,8 @@ class App extends Component {
                           }
                         }}
                       />
-                      {this.state.jupyterState?.failsApp?.applets?.length > 0 &&
+                      {(this.state.jupyterState?.failsApp?.applets?.length ??
+                        0) > 0 &&
                         jupytersave && (
                           <Dropdown
                             value={this.state.selectedJupyterApp}
@@ -3307,9 +3661,10 @@ class App extends Component {
                     jupyterurl={window.location.origin + '/jupyter/index.html'}
                     ref={this.jupyteredit}
                     document={this.state.jupyterDocument}
-                    filename={this.state.jupyterFilename}
+                    filename={this.state.jupyterFilename ?? ''}
                     appid={this.state.selectedJupyterApp?.appid}
-                    rerunAtStartup={this.state.jupyterRerunStartup}
+                    rerunAtStartup={Boolean(this.state.jupyterRerunStartup)}
+                    installScreenShotPatches={false}
                     GDPRProxy={{
                       proxySites: jupyterProxyDomains,
                       allowedSites: this.state.allowedSites || [],
@@ -3319,7 +3674,7 @@ class App extends Component {
                       this.setState((state) => ({
                         jupyterState: {
                           ...(state.jupyterState || {}),
-                          ...stateChange
+                          ...(stateChange as AppJupyterState)
                         }
                       }))
                     }}
@@ -3327,7 +3682,7 @@ class App extends Component {
                 </Dialog>
               )}
               <Dialog
-                visible={this.state.logindia}
+                visible={Boolean(this.state.logindia)}
                 onHide={() => this.setState({ logindia: false })}
                 showHeader={false}
               >

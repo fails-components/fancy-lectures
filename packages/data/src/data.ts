@@ -753,7 +753,7 @@ export class Container implements StrictSink {
 }
 
 export class MemContainer extends Container {
-  constructor(id: DrawContainerId, _dummy: any) {
+  constructor(id: ContainerId, _dummy?: unknown) {
     super()
     this.id_ = id
   }
@@ -1254,7 +1254,7 @@ export class MemContainer extends Container {
   protected storage: ArrayBuffer = new ArrayBuffer(6400)
   protected storageAllocSize: number = 6400
   protected storageSize: number = 0
-  protected id_: DrawContainerId
+  protected id_: ContainerId
 }
 
 type CallbackContainerConfig = {
@@ -1595,15 +1595,18 @@ export class Collection implements StrictSink {
 
 type RedrawCollectionContainerType = (
   id: ContainerId,
-  config: CollectionContainerConfig
+  config?: Partial<CollectionContainerConfig>
 ) => MemContainer
 
 export class RedrawCollection extends Collection {
   constructor(
     containertype: RedrawCollectionContainerType,
-    containerconfig: CollectionContainerConfig
+    containerconfig: Partial<CollectionContainerConfig> = {}
   ) {
-    super(containertype, containerconfig)
+    super(
+      containertype as CollectionContainerType,
+      containerconfig as CollectionContainerConfig
+    )
   }
 
   suggestRedraw(
@@ -1646,7 +1649,7 @@ export class RedrawCollection extends Collection {
   }
   // var redrawcount=0;
 
-  redrawTo(datasink: Sink, mindraw: number, maxdraw: number) {
+  redrawTo(datasink: Sink, mindraw?: number, maxdraw?: number) {
     const contit = []
     const contpos = []
     const conttime = []

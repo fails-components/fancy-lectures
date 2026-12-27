@@ -1,7 +1,37 @@
 import React, { Component } from 'react'
 
-export class PictureSelect extends Component {
-  itemPictTemplate(item) {
+export interface PictureSelectItem {
+  itemImageSrc: string
+  thumbnailImageSrc: string
+  title?: string
+  alt?: string
+  id?: string
+}
+
+export interface PictureSelectItemChangeEvent {
+  index: number
+}
+
+export type PictureSelectItemChangeCallback = (
+  event: PictureSelectItemChangeEvent
+) => void
+
+export interface PictureSelectProps {
+  value?: PictureSelectItem[]
+  activeIndex?: number
+  onItemChange?: PictureSelectItemChangeCallback
+}
+
+interface ThumbnailPictureOptions {
+  index: number
+  posy: number
+  pict: PictureSelectItem
+  numThumbnails: number
+  active: boolean
+}
+
+export class PictureSelect extends Component<PictureSelectProps> {
+  private itemPictTemplate(item: PictureSelectItem): React.JSX.Element {
     return (
       <div
         key={item.itemImageSrc + 'IMG'}
@@ -38,8 +68,14 @@ export class PictureSelect extends Component {
     )
   }
 
-  thumbnailPictTemplate({ index, posy, pict, numThumbnails, active }) {
-    const imgstyles = {
+  private thumbnailPictTemplate({
+    index,
+    posy,
+    pict,
+    numThumbnails,
+    active
+  }: ThumbnailPictureOptions): React.JSX.Element {
+    const imgstyles: React.CSSProperties = {
       width: '100%',
       height: '100%',
       marginLeft: 'auto',
@@ -71,17 +107,17 @@ export class PictureSelect extends Component {
           alt={pict?.alt}
           style={imgstyles}
           onClick={() => {
-            this.props.onItemChange({ index })
+            this.props.onItemChange?.({ index })
           }}
         />
       </div>
     )
   }
 
-  render() {
+  render(): React.JSX.Element {
     const activeIndex = this.props.activeIndex || 0
-    const value = this.props.value
-    const numPicts = this.props.value?.length
+    const value = this.props.value ?? []
+    const numPicts = value.length
 
     const numThumbnails = 3
 
@@ -136,7 +172,7 @@ export class PictureSelect extends Component {
               lineHeight: '3rem'
             }}
             onClick={() => {
-              this.props.onItemChange({
+              this.props.onItemChange?.({
                 index: Math.max(0, activeIndex - 1)
               })
             }}
@@ -152,8 +188,8 @@ export class PictureSelect extends Component {
               lineHeight: '3rem'
             }}
             onClick={() => {
-              this.props.onItemChange({
-                index: Math.min(activeIndex + 1, numPicts - 1)
+              this.props.onItemChange?.({
+                index: Math.max(0, Math.min(activeIndex + 1, numPicts - 1))
               })
             }}
           ></i>

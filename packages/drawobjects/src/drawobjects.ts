@@ -48,7 +48,7 @@ export type OptFormType = FormType | ''
 
 export class DrawObject {
   constructor(type: string, objid: number) {
-    this.type = type
+    this.type_ = type
     this.objid_ = objid
   }
 
@@ -171,10 +171,14 @@ export class DrawObject {
     throw new Error('doPointTest is not implemented')
   }
 
+  get type() {
+    return this.type_
+  }
+
   storagenum(): number | undefined {
     return undefined
   }
-  private type: string
+  private type_: string
   private objid_: number
   private rendercache: ReactElement | undefined
   private version_: number = 0
@@ -200,14 +204,14 @@ export class DrawObjectPicture extends DrawObject {
     mimetype: string | undefined,
     urlthumb: string | undefined
   ) {
-    this.posx = x
-    this.posy = y
-    this.width = width
-    this.height = height
+    this.posx_ = x
+    this.posy_ = y
+    this.width_ = width
+    this.height_ = height
     this.uuid = uuid
-    this.url = url
+    this.url_ = url
     this.urlthumb = urlthumb
-    this.mimetype = mimetype
+    this.mimetype_ = mimetype
     this.inited = true
     this.clearRenderCache()
   }
@@ -232,8 +236,8 @@ export class DrawObjectPicture extends DrawObject {
 
   moveObject(x: number, y: number) {
     if (!this.inited) throw new Error('DrawObjectPicture not inited')
-    this.posx = x
-    this.posy = y
+    this.posx_ = x
+    this.posy_ = y
     this.preshift = undefined
     this.clearRenderCache()
   }
@@ -363,17 +367,41 @@ export class DrawObjectPicture extends DrawObject {
     return Math.floor(this.posy)
   }
 
+  get posx() {
+    return this.posx_
+  }
+
+  get posy() {
+    return this.posy_
+  }
+
+  get width() {
+    return this.width_
+  }
+
+  get height() {
+    return this.height_
+  }
+
+  get url() {
+    return this.url_
+  }
+
+  get mimetype() {
+    return this.mimetype_
+  }
+
   private svgscale = 2000 // should be kept constant
 
   private inited: boolean = false
-  private posx: number = 0
-  private posy: number = 0
-  private width: number = 0
-  private height: number = 0
+  private posx_: number = 0
+  private posy_: number = 0
+  private width_: number = 0
+  private height_: number = 0
   private uuid: string = ''
-  private url: string | undefined = undefined
+  private url_: string | undefined = undefined
   private urlthumb: string | undefined = undefined
-  private mimetype: string | undefined = undefined
+  private mimetype_: string | undefined = undefined
 }
 
 export class DrawObjectForm extends DrawObject {
@@ -391,14 +419,14 @@ export class DrawObjectForm extends DrawObject {
     fColor: ColorType,
     lw: number
   ) {
-    this.posx = x
-    this.posy = y
-    this.width = width
-    this.height = height
-    this.formtype = type
-    this.bColor = bColor
-    this.fColor = fColor
-    this.lw = lw
+    this.posx_ = x
+    this.posy_ = y
+    this.width_ = width
+    this.height_ = height
+    this.formtype_ = type
+    this.bColor_ = bColor
+    this.fColor_ = fColor
+    this.lw_ = lw
     this.inited = true
     this.clearRenderCache()
   }
@@ -490,8 +518,8 @@ export class DrawObjectForm extends DrawObject {
 
   moveObject(x: number, y: number) {
     if (!this.inited) throw new Error('DrawObjectForm not inited')
-    this.posx = x
-    this.posy = y
+    this.posx_ = x
+    this.posy_ = y
     this.preshift = undefined
     this.clearRenderCache()
   }
@@ -738,18 +766,50 @@ export class DrawObjectForm extends DrawObject {
     return Math.floor(this.posy)
   }
 
+  get posx() {
+    return this.posx_
+  }
+
+  get posy() {
+    return this.posy_
+  }
+
+  get width() {
+    return this.width_
+  }
+
+  get height() {
+    return this.height_
+  }
+
+  get formtype() {
+    return this.formtype_
+  }
+
+  get bColor() {
+    return this.bColor_
+  }
+
+  get fColor() {
+    return this.fColor_
+  }
+
+  get lw() {
+    return this.lw_
+  }
+
   private svgscale = 2000 // should be kept constant
 
   private inited: boolean = false
 
-  private posx: number = 0
-  private posy: number = 0
-  private width: number = 0
-  private height: number = 0
-  private formtype: OptFormType = ''
-  private bColor: ColorType = 0
-  private fColor: ColorType = 0
-  private lw: number = 0
+  private posx_: number = 0
+  private posy_: number = 0
+  private width_: number = 0
+  private height_: number = 0
+  private formtype_: OptFormType = ''
+  private bColor_: ColorType = 0
+  private fColor_: ColorType = 0
+  private lw_: number = 0
 }
 
 // By Gemini flash
@@ -797,16 +857,16 @@ export class DrawObjectGlyph extends DrawObject {
 
     this.startpoint = { x: px, y: py }
     this.lastpoint = { x: px, y: py }
-    this.gtype = type
+    this.gtype_ = type
     /*  workpathstart: "",
             workpathend:"Z", */
     this.pressure = curpress
-    this.pathpoints = [
+    this.pathpoints_ = [
       { x: px, y: py, w: penw, press: pressure ?? this.pressure }
     ]
     this.startradius = penw * 0.5
-    this.penwidth = penwidth
-    this.color = scolor
+    this.penwidth_ = penwidth
+    this.color_ = scolor
     this.area = {
       left: -2 * penw,
       right: 2 * penw,
@@ -1663,20 +1723,40 @@ export class DrawObjectGlyph extends DrawObject {
     }
   }
 
-  private svgscale = 2000 // should be kept constant
-  private isvgscale = 1 / this.svgscale
+  get svgscale() {
+    return this.svgscale_
+  }
+
+  get pathpoints() {
+    return this.pathpoints_
+  }
+
+  get gtype() {
+    return this.gtype_
+  }
+
+  get color() {
+    return this.color_
+  }
+
+  get penwidth() {
+    return this.penwidth_
+  }
+
+  private svgscale_ = 2000 // should be kept constant
+  private isvgscale = 1 / this.svgscale_
   private svgpathversion = -1
   private svgpathstring: string | undefined = undefined
   private stornum: number | undefined = undefined
 
   private startpoint: PointType | undefined = undefined
   private lastpoint: PointType | undefined = undefined
-  private gtype: ToolType = 0
+  private gtype_: ToolType = 0
   private pressure: number = 0
-  private pathpoints: GlyphPointType[] = []
+  private pathpoints_: GlyphPointType[] = []
   private startradius: number = 0
-  private penwidth: number = 0
-  private color: string = ''
+  private penwidth_: number = 0
+  private color_: string = ''
   private area: RectType = {
     left: 0,
     right: 0,
@@ -1685,14 +1765,14 @@ export class DrawObjectGlyph extends DrawObject {
   }
 }
 
-type PictureInfo = {
+export type PictureInfo = {
   sha: string
   url: string
   urlthumb: string
   mimetype: string
 }
 
-type PicturesInfo = {
+export type PicturesInfo = {
   usedpictures: PictureInfo[]
 }
 
@@ -1868,7 +1948,7 @@ export class DrawObjectContainer implements Sink {
     }
   }
 
-  get yoffset() {
+  get yoffset(): number {
     return this.yoffset_
   }
 
@@ -1896,7 +1976,7 @@ export class DrawArea3 extends DrawObjectContainer {
       this.slices[slice.pos] = slice.weight
     else this.slices[slice.pos] += slice.weight
     this.glomin = Math.min(this.glomin, slice.min)
-    this.glomax = Math.max(this.glomax, slice.max)
+    this.glomax_ = Math.max(this.glomax_, slice.max)
   }
 
   calculateWeights() {
@@ -1935,9 +2015,13 @@ export class DrawArea3 extends DrawObjectContainer {
     return selpagebreak
   }
 
+  get glomax() {
+    return this.glomax_
+  }
+
   private numslicesheight = (1.41 * 3) / 297 // the slice height to be roughly 3 mm
   private slices: number[] = []
 
   private glomin = 0
-  private glomax = 0
+  private glomax_ = 0
 }

@@ -28,15 +28,10 @@ import type {
   Lecture,
   LectureBoard
 } from '@fails-components/commonhandler'
+import type { AppTokenPayload } from '@fails-components/data/app-api-types'
 
 interface AuthenticatedAppRequest extends Request {
-  token: {
-    role?: string[]
-    course?: { lectureuuid?: string }
-    user?: { useruuid?: string; displayname: string }
-    appversion?: 'experimental' | 'stable'
-    features?: string[]
-    context?: 'lti'
+  token: Partial<AppTokenPayload> & {
     maxrenew: number
   }
 }
@@ -839,18 +834,16 @@ export class AppHandler {
       let boards = cursor.toArray()
 
       // lecturedoc= await lecturedoc;
+      const { backgroundpdf, ...lecturedocRest } = lecturedoc
       const nlecturedoc = {
-        ...lecturedoc,
+        ...lecturedocRest,
 
         ...(lecturedoc.backgroundpdfuse &&
-          lecturedoc.backgroundpdf &&
-          lecturedoc.backgroundpdf.sha && {
+          backgroundpdf &&
+          backgroundpdf.sha && {
             backgroundpdf: {
-              url: this.getFileURL(
-                lecturedoc.backgroundpdf.sha,
-                'application/pdf'
-              ),
-              sha: lecturedoc.backgroundpdf.sha.toString('hex')
+              url: this.getFileURL(backgroundpdf.sha, 'application/pdf'),
+              sha: backgroundpdf.sha.toString('hex')
             }
           }),
         ...{

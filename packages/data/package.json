@@ -17,13 +17,23 @@
       "development": "./src/data.ts",
       "import": "./dist/data.js",
       "default": "./dist/data.js"
+    },
+    "./app-api-types": {
+      "types": "./dist/app-api-types.d.ts",
+      "development": "./src/app-api-types.ts",
+      "import": "./dist/app-api-types.js",
+      "default": "./dist/app-api-types.js"
     }
   },
   "files": [
     "src/data.ts",
+    "src/app-api-types.ts",
     "dist/data.d.ts",
     "dist/data.d.ts.map",
     "dist/data.js",
+    "dist/app-api-types.d.ts",
+    "dist/app-api-types.d.ts.map",
+    "dist/app-api-types.js",
     "failslogo.svg",
     "failslogolicensereadme.txt"
   ],

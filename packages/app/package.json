@@ -37,6 +37,10 @@
     "ua-parser-js": "^1.0.33"
   },
   "devDependencies": {
+    "@types/pica": "^9.0.5",
+    "@types/react": "^19.2.14",
+    "@types/tinycolor2": "^1.4.6",
+    "@types/ua-parser-js": "^0.7.39",
     "@vitejs/plugin-react": "^4.0.0",
     "file-loader": "^6.2.0",
     "rollup-plugin-visualizer": "^6.0.5",
@@ -49,6 +53,7 @@
     "dev": "vite --host --port 1001",
     "dev:clean": "npm run dev -- --force",
     "build": "vite build",
+    "types": "tsc --noEmit",
     "serve": "vite preview --port 1001 --host",
     "versionOFF": "cd ../.. && npx update-browserslist-db@latest --yes && git add package-lock.json"
   },

@@ -22,20 +22,55 @@ import {
   MemContainer,
   Dispatcher
 } from '@fails-components/data'
-import { DrawObjectContainer, DrawArea3 } from '@fails-components/drawobjects'
+import type { ContainerId, Sink } from '@fails-components/data'
 import {
-  PDFDocument,
-  StandardFonts,
-  rgb,
-  /*  pushGraphicsState,
-  rectangle,
-  clip, 
-  popGraphicsState, */
-  PageSizes
-} from 'pdf-lib'
+  DrawObjectContainer,
+  DrawArea3,
+  DrawObjectGlyph,
+  DrawObjectPicture,
+  DrawObjectForm
+} from '@fails-components/drawobjects'
+import type { PictureInfo } from '@fails-components/drawobjects'
+import { PDFDocument, StandardFonts, rgb, PageSizes } from 'pdf-lib'
+import type { PDFFont, PDFImage, PDFPage } from 'pdf-lib'
 import tinycolor from 'tinycolor2'
 
-function base64Toab(base64) {
+export type PDFStatusCallback = (page: number) => void
+
+export interface PDFBackgroundInfo {
+  url?: string
+  sha?: string
+}
+
+export interface PDFLectureInfo {
+  coursetitle?: string
+  title?: string
+  ownersdisplaynames?: string[]
+  date: string | number | Date
+  backgroundpdfuse?: number
+  backgroundpdf?: PDFBackgroundInfo
+  usedpictures: PictureInfo[]
+}
+
+export interface PDFBoardData {
+  name: string | number
+  data: string
+}
+
+export interface PDFBoardNotesData {
+  name: string | number
+  data: ArrayBuffer
+}
+
+export interface PDFGeneratorOptions {
+  info: PDFLectureInfo
+  boards: PDFBoardData[]
+  boardsnotes?: PDFBoardNotesData[]
+  color?: boolean
+  statusCB?: PDFStatusCallback
+}
+
+function base64Toab(base64: string): ArrayBuffer {
   const bstr = window.atob(base64)
   const len = bstr.length
   const bytes = new Uint8Array(len)
@@ -45,34 +80,77 @@ function base64Toab(base64) {
   return bytes.buffer
 }
 
-export class PDFGenerator extends DrawObjectContainer {
-  constructor(args) {
-    super(args)
+function toContainerId(name: string | number): ContainerId {
+  if (name === 'command' || name === 'jupyter') {
+    return name
+  }
+  if (typeof name === 'number') {
+    if (Number.isInteger(name) && name >= 0) {
+      return name
+    }
+    throw new Error(`Invalid container id: ${name}`)
+  }
+  if (/^\d+$/.test(name)) {
+    const parsed = Number.parseInt(name, 10)
+    if (Number.isSafeInteger(parsed) && parsed >= 0) {
+      return parsed
+    }
+  }
+  throw new Error(`Invalid container id: ${name}`)
+}
 
-    this.footertext = args.info.coursetitle + ', ' + args.info.title + ', '
-    if (args.info.ownersdisplaynames) {
-      this.footertext += args.info.ownersdisplaynames.join(', ')
+export class PDFGenerator extends DrawObjectContainer {
+  private footertext: string
+  private bw: boolean
+  private pagenumber: number
+  private statusCB?: PDFStatusCallback
+  private backgroundpdf?: string
+  private collection: RedrawCollection
+  private collectionnotes?: RedrawCollection
+  private doc?: PDFDocument
+  private helvetica?: PDFFont
+  private page?: PDFPage
+  private margins = 0
+  private textHeight = 20
+  private tmarginsx = 72
+  private tmarginsy = 20
+  private pagewidth = 0
+  private pageheight = 0
+  private geoscale = 0
+  private upageheight = 0
+  private scrollheight = 0
+  private yend = 0
+
+  constructor(options: PDFGeneratorOptions) {
+    super(options)
+
+    this.footertext =
+      (options.info.coursetitle ?? '') +
+      ', ' +
+      (options.info.title ?? '') +
+      ', '
+    if (options.info.ownersdisplaynames) {
+      this.footertext += options.info.ownersdisplaynames.join(', ')
       this.footertext += ', '
     }
-    this.footertext += new Date(args.info.date).toLocaleDateString('de-DE', {
+    this.footertext += new Date(options.info.date).toLocaleDateString('de-DE', {
       year: 'numeric',
       month: 'long',
       day: 'numeric'
     })
 
-    this.bw = !args.color
-    this.firstpage = true
+    this.bw = !options.color
     this.pagenumber = 1
     // this.setupGeometry();
-    this.statusCB = args.statusCB
+    this.statusCB = options.statusCB
 
-    console.log('args logger pdf', args)
+    console.log('args logger pdf', options)
     if (
-      args.info.backgroundpdfuse &&
-      args.info.backgroundpdf &&
-      args.info.backgroundpdf.url
+      options.info.backgroundpdfuse &&
+      options.info.backgroundpdf &&
+      options.info.backgroundpdf.url
     ) {
-      this.backgroundpdf = args.info.backgroundpdf.url
+      this.backgroundpdf = options.info.backgroundpdf.url
     }
 
     this.collection = new RedrawCollection(
@@ -81,22 +159,26 @@ export class PDFGenerator extends DrawObjectContainer {
     )
 
     // load the board into the collection
-    args.boards.forEach((el) => {
-      this.collection.replaceStoredData(el.name, base64Toab(el.data)) // what is the data? really base64
+    options.boards.forEach((el) => {
+      this.collection.replaceStoredData(
+        toContainerId(el.name),
+        base64Toab(el.data)
+      )
     })
 
-    if (args.boardsnotes) {
-      this.collectionnotes = new RedrawCollection(
+    if (options.boardsnotes) {
+      const collectionnotes = new RedrawCollection(
         (num, dummy) => new MemContainer(num, dummy),
         {}
       )
-      args.boardsnotes.forEach((el) => {
-        this.collectionnotes.replaceStoredData(el.name, el.data) // what is the data? really base64
+      this.collectionnotes = collectionnotes
+      options.boardsnotes.forEach((el) => {
+        collectionnotes.replaceStoredData(toContainerId(el.name), el.data)
       })
     }
   }
 
-  async initPDF(args) {
+  public async initPDF(options: { info?: PDFLectureInfo }): Promise<void> {
     if (!this.backgroundpdf) {
       this.doc = await PDFDocument.create()
     } else {
@@ -107,16 +189,18 @@ export class PDFGenerator extends DrawObjectContainer {
     }
 
     this.helvetica = await this.doc.embedFont(StandardFonts.Helvetica)
-    if (args.info) {
-      if (args.info.title) this.doc.setTitle(args.info.title)
-      if (args.info.coursetitle) this.doc.setSubject(args.info.coursetitle)
-      if (args.info.ownersdisplaynames)
-        this.doc.setAuthor(args.info.ownersdisplaynames.join(', '))
-      if (args.info.date) this.doc.setCreationDate(new Date(args.info.date))
+    if (options.info) {
+      if (options.info.title) this.doc.setTitle(options.info.title)
+      if (options.info.coursetitle)
+        this.doc.setSubject(options.info.coursetitle)
+      if (options.info.ownersdisplaynames)
+        this.doc.setAuthor(options.info.ownersdisplaynames.join(', '))
+      if (options.info.date)
+        this.doc.setCreationDate(new Date(options.info.date))
     }
   }
 
-  setupPageGeometry(page, haspdf) {
+  private setupPageGeometry(page: PDFPage, haspdf: boolean): void {
     if (haspdf) this.margins = 0
     else this.margins = 72
     this.textHeight = 20
@@ -137,20 +221,20 @@ export class PDFGenerator extends DrawObjectContainer {
       (this.pageheight - 2 * this.margins - this.textHeight) / this.geoscale
   }
 
-  getStringHeightLines(string, fontSize, maxWidth) {
-    const width = this.helvetica.widthOfTextAtSize(string, fontSize)
+  private getStringHeightLines(
+    text: string,
+    fontSize: number,
+    maxWidth: number
+  ): number {
+    if (!this.helvetica) {
+      throw new Error('PDFGenerator not initialized: call initPDF() first')
+    }
+    const width = this.helvetica.widthOfTextAtSize(text, fontSize)
 
-    return Math.ceil(maxWidth / width)
+    return Math.ceil(width / maxWidth)
   }
 
-  startPage(ystart, yend) {
-    // var page = this.page;
-    /* if (this.firstpage) {
-            this.firstpage = false;
-        } else {
-            
-        } */
-
+  private startPage(ystart: number, yend: number): void {
     this.yoffset = ystart
     this.yend = yend
 
@@ -169,11 +253,12 @@ export class PDFGenerator extends DrawObjectContainer {
         ); */
 
     // may be use yend for clipping, don't know
-
-    this.drawpath = []
   }
 
-  endPage(ystart, yend) {
+  private endPage(): void {
+    if (!this.page || !this.helvetica) {
+      throw new Error('PDFGenerator not initialized: call initPDF() first')
+    }
     const page = this.page
 
     const ftext = this.footertext + ', ' + this.pagenumber.toString()
@@ -201,18 +286,20 @@ export class PDFGenerator extends DrawObjectContainer {
     this.resetDrawing()
   }
 
-  finalize(callback) {
-    this.doc.end()
-    // console.log('finalize called');
-  }
-
-  async processPageDrawings() {
+  private async processPageDrawings(): Promise<void> {
+    if (!this.doc || !this.page) {
+      throw new Error('PDFGenerator not initialized: call initPDF() first')
+    }
+    const doc = this.doc
     const page = this.page
     const geoscale = this.geoscale
+    const enableGlyphStroke = false
+
     for (let i = 0; i < this.objects.length; i++) {
       const obj = this.objects[i]
-      if (obj.type === 'glyph') {
+      if (obj instanceof DrawObjectGlyph) {
         const pathstring = obj.SVGPath()
+        if (!pathstring) continue
 
         let firstpoint = null
         if (obj.pathpoints && obj.pathpoints.length > 0)
@@ -221,31 +308,26 @@ export class PDFGenerator extends DrawObjectContainer {
         const sx = firstpoint ? firstpoint.x : 0
         const sy = firstpoint ? firstpoint.y : 0
 
-        const template = '#000000'
-        const strcolor = obj.color.toString(16)
-        let mycolor = new tinycolor(
-          template.substring(0, 7 - strcolor.length) + strcolor
-        )
+        let mycolor = tinycolor(obj.color)
 
         let alpha = 1
         if (obj.gtype === 0) {
-          if (mycolor.toHexString() === '#ffffff')
-            mycolor = new tinycolor('black')
+          if (mycolor.toHexString() === '#ffffff') mycolor = tinycolor('black')
           if (mycolor.isLight()) mycolor.darken(20)
         } else if (obj.gtype === 1) {
           alpha = 0.7 // was 0.3
         } else if (obj.gtype === 2) {
-          mycolor = new tinycolor('white')
+          mycolor = tinycolor('white')
           alpha = 1
         }
 
-        let strokewidth = null
-        let strokecolor
-        let strokealpha
-        if (obj.gtype === 0 && !this.bw) {
-          strokewidth = 0.25 * obj.width
-          const workcolor = new tinycolor(mycolor.toString())
-          strokecolor = workcolor.darken(20).toHexString()
+        let strokewidth: number | null = null
+        let strokecolor: tinycolor.Instance | undefined
+        let strokealpha: number | undefined
+        if (enableGlyphStroke && obj.gtype === 0 && !this.bw) {
+          strokewidth = 0.25 * obj.penwidth
+          const workcolor = tinycolor(mycolor.toString())
+          strokecolor = workcolor.darken(20)
           strokealpha = alpha
         }
         if (this.bw && obj.gtype !== 2) {
@@ -258,7 +340,7 @@ export class PDFGenerator extends DrawObjectContainer {
         }
         // console.log("drawsvg", pathstring,(obj.area.left+sx)/obj.svgscale,(obj.area.top+sy)/obj.svgscale );
         const mc = mycolor.toRgb()
-        if (strokewidth) {
+        if (strokewidth && strokecolor) {
           const sc = strokecolor.toRgb()
           page.drawSvgPath(pathstring, {
             x: this.margins + (sx / obj.svgscale) * geoscale,
@@ -281,18 +363,23 @@ export class PDFGenerator extends DrawObjectContainer {
             scale: geoscale / obj.svgscale
           })
         }
-      } else if (obj.type === 'image') {
+      } else if (obj instanceof DrawObjectPicture) {
+        if (!obj.url) {
+          console.log('missing image url')
+          continue
+        }
         try {
           const imagedata = await fetch(obj.url).then((res) =>
             res.arrayBuffer()
           )
-          let image
+          let image: PDFImage | undefined
           if (obj.mimetype === 'image/jpeg') {
-            image = await this.doc.embedJpg(imagedata)
+            image = await doc.embedJpg(imagedata)
           } else if (obj.mimetype === 'image/png') {
-            image = await this.doc.embedPng(imagedata)
+            image = await doc.embedPng(imagedata)
           } else {
-            console.log('unsupported mimetype')
+            console.log('unsupported mimetype', obj.mimetype)
+            continue
           }
           page.drawImage(image, {
             x: this.margins + obj.posx * geoscale,
@@ -319,29 +406,28 @@ export class PDFGenerator extends DrawObjectContainer {
           })
           console.log('Fail to download image', error)
         }
-      } else if (obj.type === 'form') {
+      } else if (obj instanceof DrawObjectForm) {
         let bAlpha = ((obj.bColor & 0xff000000) >>> 24) / 255
         const fAlpha = ((obj.fColor & 0xff000000) >>> 24) / 255
         let lw = obj.lw
-        let bMycolor = new tinycolor({
+        let bMycolor = tinycolor({
           r: (obj.bColor & 0xff0000) >>> 16,
           g: (obj.bColor & 0xff00) >>> 8,
           b: (obj.bColor & 0xff) >>> 0
         })
-        let fMycolor = new tinycolor({
+        let fMycolor = tinycolor({
           r: (obj.fColor & 0xff0000) >>> 16,
           g: (obj.fColor & 0xff00) >>> 8,
           b: (obj.fColor & 0xff) >>> 0
         })
         // border threat like a normal line
-        if (bMycolor.toHexString() === '#ffffff')
-          bMycolor = new tinycolor('black')
+        if (bMycolor.toHexString() === '#ffffff') bMycolor = tinycolor('black')
         if (bMycolor.isLight()) bMycolor.darken(20)
         if (bAlpha === 0 && fMycolor.toHexString() === '#ffffff') {
           bAlpha = 1.0
           lw = 0.25
-          const workcolor = new tinycolor(fMycolor.toString())
-          bMycolor = workcolor.darken(20).toHexString()
+          const workcolor = tinycolor(fMycolor.toString())
+          bMycolor = workcolor.darken(20)
           bAlpha = fAlpha
         }
         if (this.bw) {
@@ -466,27 +552,31 @@ export class PDFGenerator extends DrawObjectContainer {
     }
   }
 
-  async createPDF() {
+  public async createPDF(): Promise<Uint8Array> {
+    if (!this.doc) {
+      throw new Error('PDFGenerator not initialized: call initPDF() first')
+    }
+    const doc = this.doc
     // ok we start, first we create a container and fill it
 
     const drawarea = new DrawArea3()
     this.collection.redrawTo(drawarea) // we determine possible positions for page breaks
     drawarea.calculateWeights()
-    let drawareanotes
+    let drawareanotes: DrawArea3 | undefined
     if (this.collectionnotes) {
       drawareanotes = new DrawArea3()
       this.collectionnotes.redrawTo(drawareanotes)
     }
     // now we create, the pdfs
 
-    const dispatch = new Dispatcher()
+    const dispatch = new Dispatcher<Sink>()
     dispatch.addSink(this)
 
     let pagepos = 0
-    let pdfpages = 0
+    let pdfpages: PDFPage[] = []
     let pdfpagepos = 0
     if (this.backgroundpdf) {
-      pdfpages = this.doc.getPages()
+      pdfpages = doc.getPages()
     }
     let glomaxnotes = 0
     if (drawareanotes) {
@@ -495,15 +585,15 @@ export class PDFGenerator extends DrawObjectContainer {
     let pagenum = 1
 
     while (pagepos <= Math.max(drawarea.glomax, glomaxnotes)) {
-      let page
-      let pagebreak
+      let page: PDFPage
+      let pagebreak: number
       if (this.statusCB) {
         console.log('Status cb', pagenum)
         this.statusCB(pagenum)
       }
 
       if (!this.backgroundpdf || pdfpagepos >= pdfpages.length) {
-        page = this.page = this.doc.addPage(PageSizes.A4)
+        page = this.page = doc.addPage(PageSizes.A4)
         this.setupPageGeometry(page, false)
         pagebreak = drawarea.findPagebreak(
           pagepos + 0.75 * this.scrollheight,
@@ -539,6 +629,6 @@ export class PDFGenerator extends DrawObjectContainer {
       pagenum++
     }
 
-    return this.doc.save()
+    return doc.save()
   }
 }
