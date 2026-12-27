@@ -21,9 +21,11 @@
   },
   "files": [
     "src/**/*.ts",
+    "src/mediapipe/models/**",
     "dist/**/*.js",
     "dist/**/*.d.ts",
     "dist/**/*.d.ts.map",
+    "dist/mediapipe/models/**",
     "failslogo.svg",
     "failslogolicensereadme.txt",
     "packages/*"
@@ -42,7 +44,7 @@
     "@fails-components/avkeystore": "^2.0.0"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && shx mkdir -p dist/mediapipe && shx cp -r src/mediapipe/models dist/mediapipe/",
     "dev": "tsc --watch",
     "test": "run-s  test:lint",
     "test:lint": "eslint ."

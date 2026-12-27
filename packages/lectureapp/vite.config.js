@@ -26,7 +26,7 @@ export default defineConfig(() => {
         ),
         '@fails-components/avcore': path.resolve(
           dirname,
-          '../avcore/src/interface.ts'
+          '../avcore/dist/interface.js'
         ),
         '@fails-components/avkeystore': path.resolve(
           dirname,
