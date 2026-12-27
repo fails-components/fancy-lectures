@@ -90,7 +90,7 @@ export class AVMediaPipe {
   private static get worker(): Worker {
     if (!AVMediaPipe.workerInternal_) {
       AVMediaPipe.workerInternal_ = new Worker(
-        new URL('./worker.ts', import.meta.url),
+        new URL('./worker.js', import.meta.url),
         {
           type: 'module'
         }

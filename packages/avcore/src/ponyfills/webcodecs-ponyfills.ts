@@ -122,7 +122,7 @@ export class MediaStreamTrackProcessor {
         const stream = new MediaStream([this._track])
         this.tracknode = this.ac.createMediaStreamSource(stream)
         await this.ac.audioWorklet.addModule(
-          new URL('./webcodecs-ponyfill-grabber.ts', import.meta.url)
+          new URL('./webcodecs-ponyfill-grabber.js', import.meta.url)
         )
         this.workletnode = new AudioWorkletNode(this.ac, 'BufferGrabber', {
           numberOfInputs: 1,

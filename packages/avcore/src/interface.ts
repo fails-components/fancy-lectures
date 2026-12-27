@@ -714,7 +714,7 @@ export interface OpenVideoOutputOptions {
 
 export class AVInterface {
   private static readonly _worker: Worker = new Worker(
-    new URL('./worker/main.ts', import.meta.url),
+    new URL('./worker/main.js', import.meta.url),
     {
       type: 'module'
     }
@@ -802,7 +802,7 @@ export class AVInterface {
         latencyHint: 'interactive'
       })
       this.audiocontext.audioWorklet
-        .addModule(new URL('./avaudiooutput-worklet.ts', import.meta.url))
+        .addModule(new URL('./avaudiooutput-worklet.js', import.meta.url))
         .then(() => {
           console.log('AVAudioOutputWorklet loaded')
           this.audioOutputLoadedDeferred.resolve()
