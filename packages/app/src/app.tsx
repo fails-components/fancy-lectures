@@ -74,6 +74,7 @@ import type {
   NotebookPatch,
   PollPatch,
   PollRemovePatch,
+  PrivacyConfig,
   TokenResponse
 } from '@fails-components/data/app-api-types'
 import type {
@@ -193,13 +194,6 @@ interface AppConfigJson {
 
 interface ProxyConfigJson {
   allowedSites?: string[]
-}
-
-interface PrivacyConfigJson {
-  dataProcessingAgreementURL?: string
-  dataProcessingAgreementLabel?: string
-  imprintURL?: string
-  imprintLabel?: string
 }
 
 interface PDFDataResponse extends ApiErrorResponse {
@@ -617,7 +611,7 @@ class App extends Component<AppProps, AppState> {
           error
         )
       })
-    axios<PrivacyConfigJson>({ url: '/config/privacy.json', baseURL: '/' })
+    axios<PrivacyConfig>({ url: '/config/privacy.json', baseURL: '/' })
       .then((res) => {
         const config = res.data
         console.log('We got a privacy config', config)

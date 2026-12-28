@@ -38,6 +38,7 @@
     "test:lint": "eslint ."
   },
   "dependencies": {
+    "@fails-components/data": "^2.0.0",
     "bson": "^7.2.0",
     "cidr-matcher": "^2.1.1",
     "redis": "^4.0.6"

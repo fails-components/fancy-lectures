@@ -28,6 +28,10 @@ import {
 import { AuthConnection } from './authhandler.ts'
 import { FailsJWTSigner } from '@fails-components/security'
 import { FailsConfig } from '@fails-components/config'
+import type {
+  AuthClientToServerEvents,
+  AuthServerToClientEvents
+} from '@fails-components/data/socket-api-types'
 
 const cfg = new FailsConfig()
 
@@ -94,12 +98,15 @@ if (cfg.needCors) {
   }
 }
 
-const ioIns = new Server(server, {
-  cors: cors,
-  path: '/auth.io',
-  serveClient: false,
-  transports: ['websocket']
-})
+const ioIns = new Server<AuthClientToServerEvents, AuthServerToClientEvents>(
+  server,
+  {
+    cors: cors,
+    path: '/auth.io',
+    serveClient: false,
+    transports: ['websocket']
+  }
+)
 const authio = ioIns.of('/auth')
 
 await rediscl.connect()

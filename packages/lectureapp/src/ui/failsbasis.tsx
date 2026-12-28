@@ -39,6 +39,7 @@ import {
   type FloatingVideo
 } from '@fails-components/avreactwidgets'
 import { KeyStore } from '@fails-components/avkeystore'
+import type { PrivacyConfig } from '@fails-components/data/app-api-types'
 import type {
   AVOfferType,
   ChannelInfoEntry,
@@ -141,13 +142,6 @@ interface VideoQuestionsRegistry {
   authorized: Record<string, AuthorizedVideoQuestion>
   closed: Record<string, { closed: true }>
   panels: Record<string, VideoChat | null>
-}
-
-interface PrivacyConfig {
-  dataProcessingAgreementURL?: string
-  dataProcessingAgreementLabel?: string
-  imprintURL?: string
-  imprintLabel?: string
 }
 
 function isAVOfferType(type: string): type is AVOfferType {

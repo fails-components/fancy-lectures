@@ -31,6 +31,10 @@ import { NotesConnection } from './noteshandler.ts'
 import { FailsJWTSigner, FailsJWTVerifier } from '@fails-components/security'
 import { FailsAssets } from '@fails-components/assets'
 import { FailsConfig } from '@fails-components/config'
+import type {
+  ClientToServerEvents,
+  ServerToClientEvents
+} from '@fails-components/data/socket-api-types'
 
 const cfg = new FailsConfig()
 
@@ -112,7 +116,7 @@ let cors = cfg.needCors
     }
   : undefined
 
-const ioIns = new Server(server, {
+const ioIns = new Server<ClientToServerEvents, ServerToClientEvents>(server, {
   cors: cors,
   path: '/notes.io',
   serveClient: false,

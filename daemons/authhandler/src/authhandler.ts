@@ -20,16 +20,23 @@ import { randomBytes } from 'crypto'
 import { promisify } from 'util'
 import { v4 as uuidv4, validate as isUUID } from 'uuid'
 import { type RedisClusterType, type RedisClientType } from 'redis'
-import type { Namespace } from 'socket.io'
+import type { Namespace, Socket } from 'socket.io'
+import type { FailsJWTSigner } from '@fails-components/security'
 import type {
-  FailsJWTSigner,
-  AuthenticatedSocket
-} from '@fails-components/security'
+  AuthClientToServerEvents,
+  AuthRequestEmitPayload,
+  AuthRequestPayload,
+  AuthServerToClientEvents,
+  ReqProcessedEntry
+} from '@fails-components/data/socket-api-types'
 
 export class AuthConnection {
   protected redis: RedisClusterType | RedisClientType
   protected redissub: RedisClusterType | RedisClientType
-  protected authio: Namespace
+  protected authio: Namespace<
+    AuthClientToServerEvents,
+    AuthServerToClientEvents
+  >
   protected signScreenJwt: FailsJWTSigner['signToken']
   protected signNotepadJwt: FailsJWTSigner['signToken']
   protected signNotesJwt: FailsJWTSigner['signToken']
@@ -39,7 +46,7 @@ export class AuthConnection {
 
   constructor(args: {
     redis: RedisClusterType | RedisClientType
-    authio: Namespace
+    authio: Namespace<AuthClientToServerEvents, AuthServerToClientEvents>
     signScreenJwt: FailsJWTSigner['signToken']
     signNotepadJwt: FailsJWTSigner['signToken']
     signNotesJwt: FailsJWTSigner['signToken']
@@ -64,17 +71,16 @@ export class AuthConnection {
     this.SocketHandlerAuth = this.SocketHandlerAuth.bind(this)
   }
 
-  async SocketHandlerAuth(socket: AuthenticatedSocket) {
+  async SocketHandlerAuth(
+    socket: Socket<AuthClientToServerEvents, AuthServerToClientEvents>
+  ) {
     const address = socket.client.conn.remoteAddress
     console.log('Auth %s with ip %s  connected', socket.id, address)
 
     let currequest:
       | undefined
       | {
-          reqs: {
-            purpose: 'screen' | 'lecture' | 'notes'
-            id: string
-          }[]
+          reqs: AuthRequestPayload[]
           code: string
           clearid?: ReturnType<typeof setTimeout>
         } = undefined
@@ -86,7 +92,7 @@ export class AuthConnection {
         if (!currequest) return
         const res = await this.processRequest(currequest, pmess)
         console.log('result', res)
-        socket.emit('reqprocessed', res)
+        if (res) socket.emit('reqprocessed', res)
       }
       if (currequest) this.cancelRequest(currequest)
       currequest = undefined
@@ -115,7 +121,7 @@ export class AuthConnection {
   }
 
   async startRequest(
-    cmd: { reqs: { purpose: 'screen' | 'lecture' | 'notes'; id: string }[] },
+    cmd: AuthRequestEmitPayload,
     subfunct: (message: string) => void,
     clearfunct: () => void
   ) {
@@ -167,7 +173,7 @@ export class AuthConnection {
 
   async processRequest(
     currequest: {
-      reqs: { purpose: 'screen' | 'lecture' | 'notes'; id: string }[]
+      reqs: AuthRequestPayload[]
     },
     pmess: {
       uuid: string
@@ -175,69 +181,72 @@ export class AuthConnection {
       appversion: string
       features: string[]
     }
-  ) {
-    type prReturn = { purpose: 'screen' | 'lecture' | 'notes' }
-    let toret: (prReturn | Promise<prReturn | undefined>)[] | null = null
+  ): Promise<ReqProcessedEntry[] | undefined> {
+    let toret: Promise<ReqProcessedEntry | undefined>[] | null = null
     if (currequest) {
       if (currequest.reqs) {
-        toret = currequest.reqs.map(async (el) => {
-          if (el.purpose === 'notes') {
-            const content = {
-              lectureuuid: pmess.uuid,
-              notescreenuuid: uuidv4(),
-              purpose: 'notes',
-              name: 'AuthNotes',
-              user: pmess.user,
-              appversion: pmess.appversion,
-              features: pmess.features,
-              noteshandler: this.noteshandlerURL,
-              maxrenew: 288 // 24-48h, depending on renewal frequency
-            }
-            return {
-              token: await this.signNotesJwt(content),
-              id: el.id,
-              purpose: el.purpose
-            }
-          } else if (el.purpose === 'screen') {
-            const content = {
-              lectureuuid: pmess.uuid,
-              notescreenuuid: uuidv4(),
-              purpose: 'screen',
-              name: 'AuthScreen',
-              user: pmess.user,
-              appversion: pmess.appversion,
-              features: pmess.features,
-              notepadhandler: this.notepadhandlerURL,
-              maxrenew: 288 // 24-48h, depending on renewal frequency
-            }
-            return {
-              token: await this.signScreenJwt(content),
-              id: el.id,
-              purpose: el.purpose
-            }
-          } else if (el.purpose === 'lecture') {
-            const content = {
-              lectureuuid: pmess.uuid,
-              notescreenuuid: uuidv4(),
-              purpose: 'lecture',
-              name: 'AuthNotebook',
-              user: pmess.user,
-              appversion: pmess.appversion,
-              features: pmess.features,
-              notepadhandler: this.notepadhandlerURL,
-              maxrenew: 288 // 24-48h, depending on renewal frequency
-            }
-            return {
-              token: await this.signNotepadJwt(content),
-              id: el.id,
-              purpose: el.purpose
+        toret = currequest.reqs.map(
+          async (el): Promise<ReqProcessedEntry | undefined> => {
+            if (el.purpose === 'notes') {
+              const content = {
+                lectureuuid: pmess.uuid,
+                notescreenuuid: uuidv4(),
+                purpose: 'notes',
+                name: 'AuthNotes',
+                user: pmess.user,
+                appversion: pmess.appversion,
+                features: pmess.features,
+                noteshandler: this.noteshandlerURL,
+                maxrenew: 288 // 24-48h, depending on renewal frequency
+              }
+              return {
+                token: await this.signNotesJwt(content),
+                id: el.id,
+                purpose: el.purpose
+              }
+            } else if (el.purpose === 'screen') {
+              const content = {
+                lectureuuid: pmess.uuid,
+                notescreenuuid: uuidv4(),
+                purpose: 'screen',
+                name: 'AuthScreen',
+                user: pmess.user,
+                appversion: pmess.appversion,
+                features: pmess.features,
+                notepadhandler: this.notepadhandlerURL,
+                maxrenew: 288 // 24-48h, depending on renewal frequency
+              }
+              return {
+                token: await this.signScreenJwt(content),
+                id: el.id,
+                purpose: el.purpose
+              }
+            } else if (el.purpose === 'lecture') {
+              const content = {
+                lectureuuid: pmess.uuid,
+                notescreenuuid: uuidv4(),
+                purpose: 'lecture',
+                name: 'AuthNotebook',
+                user: pmess.user,
+                appversion: pmess.appversion,
+                features: pmess.features,
+                notepadhandler: this.notepadhandlerURL,
+                maxrenew: 288 // 24-48h, depending on renewal frequency
+              }
+              return {
+                token: await this.signNotepadJwt(content),
+                id: el.id,
+                purpose: el.purpose
+              }
             }
           }
-        })
+        )
       }
       if (!toret) return
-      const ptoret = Promise.all(toret)
-      return ptoret
+      const ptoret = await Promise.all(toret)
+      return ptoret.filter(
+        (entry): entry is ReqProcessedEntry => entry !== undefined
+      )
     }
   }
 }

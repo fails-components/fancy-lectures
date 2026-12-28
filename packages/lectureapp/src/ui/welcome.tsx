@@ -30,8 +30,17 @@ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faDesktop } from '@fortawesome/free-solid-svg-icons'
 import { io, type Socket } from 'socket.io-client'
 import { v4 as uuidv4 } from 'uuid'
+import type { PrivacyConfig } from '@fails-components/data/app-api-types'
+import type {
+  AuthClientToServerEvents,
+  AuthPurpose,
+  AuthRequestPayload,
+  AuthServerToClientEvents,
+  ReqProcessedEntry
+} from '@fails-components/data/socket-api-types'
 
-export type WelcomePurpose = 'lecture' | 'screen' | 'notes'
+export type WelcomePurpose = AuthPurpose
+export type { AuthRequestPayload, ReqProcessedEntry }
 
 export interface WelcomeProps {
   purposesetter: (purpose: WelcomePurpose) => void
@@ -48,26 +57,8 @@ export interface WelcomeState {
   imprintLabel?: string
 }
 
-export interface AuthRequestPayload {
-  id: string
-  purpose: WelcomePurpose
-}
-
 interface AuthRequestEntry extends AuthRequestPayload {
   win?: Window
-}
-
-export interface ReqProcessedEntry {
-  id: string
-  purpose: WelcomePurpose
-  token: string
-}
-
-interface PrivacyConfig {
-  dataProcessingAgreementURL?: string
-  dataProcessingAgreementLabel?: string
-  imprintURL?: string
-  imprintLabel?: string
 }
 
 type WelcomeWindowMessage =
@@ -86,7 +77,10 @@ export class Welcome extends Component<WelcomeProps, WelcomeState> {
   private clientId: string
   private requests: AuthRequestEntry[]
   private requestpoint: Map<string, AuthRequestEntry>
-  private socket: Socket | null = null
+  private socket: Socket<
+    AuthServerToClientEvents,
+    AuthClientToServerEvents
+  > | null = null
   private requestTimer?: number
   private master?: number
   private masterwin?: Window
@@ -135,19 +129,18 @@ export class Welcome extends Component<WelcomeProps, WelcomeState> {
     )
   }
 
-  private reqprocessed(data: unknown): void {
+  private reqprocessed(data: ReqProcessedEntry[]): void {
     if (Array.isArray(data)) {
-      const entries = data as ReqProcessedEntry[]
       let mytoken: ReqProcessedEntry | null = null
-      for (let i = 0; i < entries.length; i++) {
-        const cur = entries[i]
+      for (let i = 0; i < data.length; i++) {
+        const cur = data[i]
         if (cur.id === this.clientId) mytoken = cur
         else {
           // post to respective client
           const entry = this.requestpoint.get(cur.id)
           if (entry && entry.win) {
             entry.win.postMessage(
-              { reqprocessed: entries },
+              { reqprocessed: data },
               window.location.origin
             )
           }

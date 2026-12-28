@@ -36,6 +36,23 @@ import type {
 import type { Socket, Namespace } from 'socket.io'
 import type { webcrypto } from 'node:crypto'
 import type { FailsJWTSigner } from '@fails-components/security'
+import type {
+  AVTransportInfoResponse,
+  ClientToServerEvents,
+  GetRoutingResponse,
+  RoutingTicketWire,
+  ServerToClientEvents,
+  SocketPurpose,
+  WireCryptoIdentity,
+  WireJsonWebKey
+} from '@fails-components/data/socket-api-types'
+
+export type FailsNamespace = Namespace<
+  ClientToServerEvents,
+  ServerToClientEvents
+>
+
+export type FailsSocket = Socket<ClientToServerEvents, ServerToClientEvents>
 
 export type BasicIdType = {
   lectureuuid: string
@@ -48,8 +65,8 @@ export type BasicIdType = {
   screensharechannelid?: string
   roomname?: string
   userhash?: string
-  cryptKey?: string
-  signKey?: string
+  cryptKey?: WireJsonWebKey
+  signKey?: WireJsonWebKey
 }
 
 export type NotepadScreenIdType = BasicIdType & {
@@ -64,8 +81,8 @@ export type NotepadScreenIdType = BasicIdType & {
   screensharechannelid?: string
   roomname?: string
   userhash?: string
-  cryptKey?: string
-  signKey?: string
+  cryptKey?: WireJsonWebKey
+  signKey?: WireJsonWebKey
   color?: string
   keymaster?: boolean
 }
@@ -81,8 +98,8 @@ export type NotesIdType = BasicIdType & {
   screensharechannelid?: string
   roomname?: string
   userhash?: string
-  cryptKey?: string
-  signKey?: string
+  cryptKey?: WireJsonWebKey
+  signKey?: WireJsonWebKey
   color?: string
 }
 
@@ -230,11 +247,7 @@ export interface RegionBasic {
 
 // ticket types
 
-export interface TicketType {
-  aeskey: ArrayBuffer
-  payload: ArrayBuffer
-  iv: Uint8Array<ArrayBuffer>
-}
+export type TicketType = RoutingTicketWire
 
 export interface TokenType {
   accessRead?: string[]
@@ -246,32 +259,25 @@ export interface TokenType {
 
 // Interfaces for method arguments
 
-export interface CryptoIdentity {
-  signKey: string
-  cryptKey: string
-  displayname: string
-  userhash: string
-  purpose: string
-  lastaccess: string
-}
+export type CryptoIdentity = WireCryptoIdentity
 
 export interface AddUpdateCryptoIdentArgs {
-  signKey: string
-  cryptKey: string
+  signKey: WireJsonWebKey
+  cryptKey: WireJsonWebKey
   displayname: string
   userhash: string
-  purpose: string
+  purpose: SocketPurpose
   lectureuuid: string
-  socketid: string | number
+  socketid: string
 }
 
 export abstract class CommonConnection {
   protected abstract mongo: MongoDb
   protected abstract getFileURL: (sha: Binary, mimetype: string) => string
   protected abstract signAvsJwt: FailsJWTSigner['signToken']
-  protected abstract notepadio: Namespace
-  protected abstract notesio: Namespace
-  protected abstract screenio: Namespace
+  protected abstract notepadio: FailsNamespace
+  protected abstract notesio: FailsNamespace
+  protected abstract screenio: FailsNamespace
   protected abstract redis: RedisClusterType | RedisClientType
 
   async getUsedAssets(notepadscreenid: NotepadScreenOnlyIdType) {
@@ -332,7 +338,7 @@ export abstract class CommonConnection {
     }
   }
 
-  async sendBoardsToSocket(lectureuuid: string, socket: Socket) {
+  async sendBoardsToSocket(lectureuuid: string, socket: FailsSocket) {
     // we have to send first information about pictures
     // TODO use one mongo transaction
     const usedAssets = await this.getUsedAssets({
@@ -392,7 +398,7 @@ export abstract class CommonConnection {
     }
   }
 
-  async getLectDetail(notepadscreenid: BasicIdType, socket: Socket) {
+  async getLectDetail(notepadscreenid: BasicIdType, socket: FailsSocket) {
     // TODO should be feed from mongodb
 
     type LectureProjection = Pick<
@@ -465,8 +471,8 @@ export abstract class CommonConnection {
 
     if (
       oldid &&
-      identity.signKey === oldid.signKey &&
-      identity.cryptKey === oldid.cryptKey
+      JSON.stringify(identity.signKey) === JSON.stringify(oldid.signKey) &&
+      JSON.stringify(identity.cryptKey) === JSON.stringify(oldid.cryptKey)
     ) {
       this.notepadio.to(roomname).emit('identValidity', {
         lastaccess: identity.lastaccess,
@@ -525,7 +531,7 @@ export abstract class CommonConnection {
     }
   }
 
-  async emitAVOffers(socket: Socket, args: NotepadScreenOnlyIdType) {
+  async emitAVOffers(socket: FailsSocket, args: NotepadScreenOnlyIdType) {
     const alloffers = await this.redis.hGetAll(
       'lecture:{' + args.lectureuuid + '}:avoffers'
     )
@@ -541,7 +547,7 @@ export abstract class CommonConnection {
     if (offers.length > 0) socket.emit('avofferList', { offers })
   }
 
-  async emitVideoquestions(socket: Socket, args: NotepadScreenOnlyIdType) {
+  async emitVideoquestions(socket: FailsSocket, args: NotepadScreenOnlyIdType) {
     const allquestions = await this.redis.hGetAll(
       'lecture:{' + args.lectureuuid + '}:videoquestion'
     )
@@ -561,8 +567,11 @@ export abstract class CommonConnection {
     if (vquestions.length > 0) socket.emit('videoquestionList', { vquestions })
   }
 
-  async closeVideoQuestion(args: NotepadScreenOnlyIdType, cmd: { id: string }) {
-    if (!cmd.id) return // do not proceed without id.
+  async closeVideoQuestion(
+    args: NotepadScreenOnlyIdType,
+    cmd?: { id: string }
+  ) {
+    if (!cmd?.id) return // do not proceed without id.
     const roomname = this.getRoomName(args.lectureuuid)
 
     const message = {
@@ -591,18 +600,7 @@ export abstract class CommonConnection {
     args: BasicIdType,
     cmd: { id: string; dir: 'in' | 'out'; tempOut?: string },
     routerurl: string,
-    callback: (
-      arg:
-        | { notfound: string }
-        | { error: string }
-        | {
-            tickets: {
-              aeskey: ArrayBuffer
-              payload: ArrayBuffer
-              iv: Uint8Array<ArrayBuffer>
-            }[]
-          }
-    ) => void
+    callback: (arg: GetRoutingResponse) => void
   ) {
     const majorid = args.lectureuuid
     const clientid = args.lectureuuid + ':' + cmd.id
@@ -822,13 +820,7 @@ export abstract class CommonConnection {
 
   async getTransportInfo(
     args: TransportInfo,
-    callback: (arg0: {
-      error?: string
-      url?: string
-      wsurl?: string
-      spki?: string
-      token?: {}
-    }) => void
+    callback: (arg0: AVTransportInfoResponse) => void
   ) {
     const regions: RegionBasic[] = []
     let router: WithId<RouterInfo> | null = null

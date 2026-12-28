@@ -1,4 +1,3 @@
-/* global JsonWebKey */
 /*
     Fails Components (Fancy Automated Internet Lecture System - Components)
     Copyright (C)  2015-2017 (original FAILS), 
@@ -54,9 +53,30 @@ export interface SocketTokenPayload {
   }
 }
 
+export interface WireJsonWebKey {
+  alg?: string
+  crv?: string
+  d?: string
+  dp?: string
+  dq?: string
+  e?: string
+  ext?: boolean
+  k?: string
+  key_ops?: string[]
+  kty?: string
+  n?: string
+  oth?: { d?: string; r?: string; t?: string }[]
+  p?: string
+  q?: string
+  qi?: string
+  use?: string
+  x?: string
+  y?: string
+}
+
 export interface WireCryptoIdentity {
-  signKey: JsonWebKey
-  cryptKey: JsonWebKey
+  signKey: WireJsonWebKey
+  cryptKey: WireJsonWebKey
   displayname: string
   userhash: string
   purpose: SocketPurpose
@@ -64,8 +84,8 @@ export interface WireCryptoIdentity {
 }
 
 export interface KeyInfoPayload {
-  cryptKey: JsonWebKey
-  signKey: JsonWebKey
+  cryptKey: WireJsonWebKey
+  signKey: WireJsonWebKey
 }
 
 export interface SendKeyPayload {
@@ -106,8 +126,8 @@ export interface IpynbInfoPayload {
 }
 
 export interface FoGPayload {
-  x: number
-  y: number
+  x: number | null
+  y: number | null
   clientid: string
 }
 
@@ -190,7 +210,7 @@ export interface AVOfferListItem {
 export interface VQOfferPayload {
   id: string
   type: 'video' | 'audio'
-  db: number
+  db?: number
 }
 
 export interface VideoQuestionPayload {
@@ -443,4 +463,33 @@ export interface ClientToServerEvents {
   chatquestion: (data: ChatQuestionEmitPayload) => void
   startPoll: (data: StartPollEmitPayload) => void
   finishPoll: (data: FinishPollEmitPayload) => void
+}
+
+export type AuthPurpose = 'lecture' | 'screen' | 'notes'
+
+export interface AuthRequestPayload {
+  id: string
+  purpose: AuthPurpose
+}
+
+export interface AuthRequestEmitPayload {
+  reqs: AuthRequestPayload[]
+}
+
+export interface ReqProcessedEntry {
+  id: string
+  purpose: AuthPurpose
+  token: string
+}
+
+export interface AuthServerToClientEvents {
+  reqprocessed: (data: ReqProcessedEntry[]) => void
+  error: (data?: unknown) => void
+}
+
+export interface AuthClientToServerEvents {
+  request: (
+    data: AuthRequestEmitPayload,
+    callback: (code: string) => void
+  ) => void
 }

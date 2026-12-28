@@ -20,18 +20,39 @@ import { createHash } from 'crypto'
 import {
   CommonConnection,
   type AddUpdateCryptoIdentArgs,
+  type FailsNamespace,
   type NotesIdType,
   type RouterInfo,
   type TokenType
 } from '@fails-components/commonhandler'
 import { Binary, type Db as MongoDb } from 'mongodb'
 import { type RedisClusterType, type RedisClientType } from 'redis'
-import type { Namespace } from 'socket.io'
 import type { FailsAssets } from '@fails-components/assets'
 import type {
   FailsJWTSigner,
   AuthenticatedSocket
 } from '@fails-components/security'
+import type { LecturePollInfo } from '@fails-components/data/app-api-types'
+import type {
+  AVOfferEmitPayload,
+  ClientToServerEvents,
+  ServerToClientEvents,
+  WireJsonWebKey
+} from '@fails-components/data/socket-api-types'
+
+type PollStateInfo =
+  | {
+      command: 'startPoll'
+      data: LecturePollInfo
+      limited: true
+      participants: string[]
+    }
+  | {
+      command: 'startPoll'
+      data: LecturePollInfo
+      limited: false
+      participants?: undefined
+    }
 
 type NotesToken = {
   user?: Record<string, any>
@@ -48,9 +69,9 @@ export class NotesConnection extends CommonConnection {
   protected getFileURL: (sha: Binary, mimetype: string) => string
   protected signAvsJwt: FailsJWTSigner['signToken']
   protected redis: RedisClusterType | RedisClientType
-  protected notepadio: Namespace
-  protected notesio: Namespace
-  protected screenio: Namespace
+  protected notepadio: FailsNamespace
+  protected notesio: FailsNamespace
+  protected screenio: FailsNamespace
   protected noteshandlerURL: string
   protected signNotesJwt: FailsJWTSigner['signToken']
 
@@ -61,9 +82,9 @@ export class NotesConnection extends CommonConnection {
     noteshandlerURL: string
     signNotesJwt: FailsJWTSigner['signToken']
     signAvsJwt: FailsJWTSigner['signToken']
-    notepadio: Namespace
-    screenio: Namespace
-    notesio: Namespace
+    notepadio: FailsNamespace
+    screenio: FailsNamespace
+    notesio: FailsNamespace
   }) {
     super()
     this.redis = args.redis
@@ -81,7 +102,9 @@ export class NotesConnection extends CommonConnection {
     this.SocketHandlerNotes = this.SocketHandlerNotes.bind(this)
   }
 
-  async SocketHandlerNotes(socket: AuthenticatedSocket) {
+  async SocketHandlerNotes(
+    socket: AuthenticatedSocket<ClientToServerEvents, ServerToClientEvents>
+  ) {
     const address = socket?.handshake?.headers?.['x-forwarded-for']
       ?.toString()
       ?.split(',')
@@ -231,7 +254,8 @@ export class NotesConnection extends CommonConnection {
         }
         if (
           pollstate.limited &&
-          !pollstate.participants.includes(purenotes.userhash)
+          (!purenotes.userhash ||
+            !pollstate.participants.includes(purenotes.userhash))
         ) {
           console.log('not eglible to vote!')
           callback({ error: 'not eglible to vote!' })
@@ -371,8 +395,8 @@ export class NotesConnection extends CommonConnection {
         purenotes.signKey = cmd.signKey
         this.addUpdateCryptoIdent(
           purenotes as typeof purenotes & {
-            signKey: string
-            cryptKey: string
+            signKey: WireJsonWebKey
+            cryptKey: WireJsonWebKey
             userhash: string
           }
         )
@@ -383,8 +407,8 @@ export class NotesConnection extends CommonConnection {
       if (purenotes.cryptKey && purenotes.signKey) {
         this.handleKeymasterQuery(
           purenotes as typeof purenotes & {
-            signKey: string
-            cryptKey: string
+            signKey: WireJsonWebKey
+            cryptKey: WireJsonWebKey
             userhash: string
           }
         )
@@ -549,10 +573,7 @@ export class NotesConnection extends CommonConnection {
 
   async handleVQoffer(
     args: { lectureuuid: string; socketid: string },
-    cmd: {
-      type: 'video' | 'audio'
-      db: number
-    }
+    cmd: AVOfferEmitPayload
   ) {
     // ok to things to do, inform the others about the offer
     // and store the information in redis
@@ -598,27 +619,34 @@ export class NotesConnection extends CommonConnection {
     }
   }
 
-  async getPollinfo(args: { lectureuuid: string }) {
+  async getPollinfo(args: {
+    lectureuuid: string
+  }): Promise<PollStateInfo | null> {
     try {
       const pollinfo = await this.redis.hGetAll(
         'lecture:{' + args.lectureuuid + '}:pollstate'
       )
-      if (pollinfo.command && pollinfo.data) {
-        const limited = !!(pollinfo.limited === 'true')
-        let participants
+      if (pollinfo.command === 'startPoll' && pollinfo.data) {
+        const limited = pollinfo.limited === 'true'
+        const data = JSON.parse(pollinfo.data) as LecturePollInfo
         if (limited) {
           if (!pollinfo.participants) {
             console.log('getPollinfo no participants for limited poll')
             return null
           }
-          participants = JSON.parse(pollinfo.participants)
+          const participants = JSON.parse(pollinfo.participants) as string[]
+          return {
+            command: 'startPoll',
+            data,
+            limited: true,
+            participants
+          }
         }
 
         return {
-          command: pollinfo.command,
-          data: JSON.parse(pollinfo.data),
-          limited,
-          participants
+          command: 'startPoll',
+          data,
+          limited: false
         }
       } else return null
     } catch (error) {

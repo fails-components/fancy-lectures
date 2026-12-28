@@ -200,3 +200,10 @@ export interface CloudStatusResponse extends ApiErrorResponse {
   routerDetails?: CloudRouterDetail[]
   lectureDetails?: CloudLectureDetail[]
 }
+
+export interface PrivacyConfig {
+  dataProcessingAgreementURL?: string
+  dataProcessingAgreementLabel?: string
+  imprintURL?: string
+  imprintLabel?: string
+}

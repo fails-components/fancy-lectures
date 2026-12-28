@@ -18,7 +18,7 @@
 */
 
 import { type RedisClusterType, type RedisClientType } from 'redis'
-import type { ExtendedError, Socket } from 'socket.io'
+import type { DefaultEventsMap, ExtendedError, Socket } from 'socket.io'
 import type { Request } from 'express'
 
 import jwt from 'jsonwebtoken'
@@ -34,8 +34,18 @@ type FailsJwt = jwt.Jwt & {
   }
 }
 
-export interface AuthenticatedSocket extends Socket {
-  decoded_token?: Record<string, any>
+export type SocketEventsMap = {
+  [event: string]: any
+}
+
+export interface AuthenticatedSocket<
+  ListenEvents extends SocketEventsMap = DefaultEventsMap,
+  EmitEvents extends SocketEventsMap = ListenEvents,
+  ServerSideEvents extends SocketEventsMap = DefaultEventsMap,
+  SocketData = any,
+  TokenPayload = Record<string, any>
+> extends Socket<ListenEvents, EmitEvents, ServerSideEvents, SocketData> {
+  decoded_token?: TokenPayload
 }
 
 export class FailsJWTSigner {
@@ -219,18 +229,23 @@ export class FailsJWTVerifier {
     this.type = args.type // e.g. screen, notepad, screen etc.
     this.keys = {}
 
-    this.socketauthorize = this.socketauthorize.bind(this)
     this.fetchKey = this.fetchKey.bind(this)
   }
 
-  socketauthorize() {
-    return async (socket: Socket, next: (err?: ExtendedError) => void) => {
+  socketauthorize<
+    ListenEvents extends SocketEventsMap = DefaultEventsMap,
+    EmitEvents extends SocketEventsMap = ListenEvents,
+    ServerSideEvents extends SocketEventsMap = DefaultEventsMap,
+    SocketData = any
+  >() {
+    return async (
+      socket: Socket<ListenEvents, EmitEvents, ServerSideEvents, SocketData>,
+      next: (err?: ExtendedError) => void
+    ) => {
       // console.log("auth attempt");
       if (socket.handshake.auth && socket.handshake.auth.token) {
         const decoded = jwt.decode(socket.handshake.auth.token) as
-          | FailsJwt
-          | null
-          | string
+          FailsJwt | null | string
         if (!decoded) return next(new Error('Authentification Error'))
         const sdecoded =
           typeof decoded === 'string' ? JSON.parse(decoded) : decoded
@@ -259,8 +274,14 @@ export class FailsJWTVerifier {
               return next(new Error('Authentification Error'))
             }
             if (typeof decoded !== 'undefined') {
+              const authSocket = socket as AuthenticatedSocket<
+                ListenEvents,
+                EmitEvents,
+                ServerSideEvents,
+                SocketData
+              >
               // eslint-disable-next-line camelcase
-              ;(socket as AuthenticatedSocket).decoded_token =
+              authSocket.decoded_token =
                 typeof decoded === 'string' ? JSON.parse(decoded) : decoded
             }
             console.log('socket authorize worked!')

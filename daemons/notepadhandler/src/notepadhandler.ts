@@ -32,19 +32,27 @@ import { randomBytes, createHash } from 'crypto'
 import { WatchError } from 'redis'
 import {
   CommonConnection,
+  type FailsNamespace,
+  type FailsSocket,
   type NotepadScreenOnlyIdType,
   type NotepadScreenIdType,
-  type Lecture,
-  type LecturePoll
+  type Lecture
 } from '@fails-components/commonhandler'
 import { Binary, type Db as MongoDb } from 'mongodb'
 import { type RedisClusterType, type RedisClientType } from 'redis'
-import type { Socket, Namespace } from 'socket.io'
 import type { FailsAssets } from '@fails-components/assets'
 import type {
   FailsJWTSigner,
   AuthenticatedSocket
 } from '@fails-components/security'
+import type { LecturePollInfo } from '@fails-components/data/app-api-types'
+import type {
+  AVOfferEmitPayload,
+  ClientToServerEvents,
+  ServerToClientEvents,
+  WireCryptoIdentity,
+  WireJsonWebKey
+} from '@fails-components/data/socket-api-types'
 
 // next function from Gemini
 // probably coming from this stackoverflow question:
@@ -72,9 +80,9 @@ export class NoteScreenConnection extends CommonConnection {
   protected mongo: MongoDb
   protected getFileURL: (sha: Binary, mimetype: string) => string
   protected signAvsJwt: FailsJWTSigner['signToken']
-  protected notepadio: Namespace
-  protected notesio: Namespace
-  protected screenio: Namespace
+  protected notepadio: FailsNamespace
+  protected notesio: FailsNamespace
+  protected screenio: FailsNamespace
   protected redis: RedisClusterType | RedisClientType
 
   protected screenUrl: Partial<Record<string, string>>
@@ -98,9 +106,9 @@ export class NoteScreenConnection extends CommonConnection {
     screenUrl: Partial<Record<string, string>>
     notepadUrl: Partial<Record<string, string>>
     notepadhandlerURL: string
-    notepadio: Namespace
-    screenio: Namespace
-    notesio: Namespace
+    notepadio: FailsNamespace
+    screenio: FailsNamespace
+    notesio: FailsNamespace
   }) {
     super()
     this.redis = args.redis
@@ -176,7 +184,9 @@ export class NoteScreenConnection extends CommonConnection {
   }
 
   // fullnotepad lifecycle
-  async SocketHandlerNotepad(socket: AuthenticatedSocket) {
+  async SocketHandlerNotepad(
+    socket: AuthenticatedSocket<ClientToServerEvents, ServerToClientEvents>
+  ) {
     const address = socket?.handshake?.headers?.['x-forwarded-for']
       ?.toString()
       ?.split(',')
@@ -356,8 +366,8 @@ export class NoteScreenConnection extends CommonConnection {
       if (token.decoded) curtoken = token.decoded
       this.updateNotescreenActive(
         notepadscreenid as NotepadScreenIdType & {
-          cryptKey: string
-          signKey: string
+          cryptKey: WireJsonWebKey
+          signKey: WireJsonWebKey
           userhash: string
         }
       )
@@ -419,15 +429,15 @@ export class NoteScreenConnection extends CommonConnection {
       })
     })
 
-    socket.on('keyInfo', (cmd: { cryptKey?: string; signKey?: string }) => {
+    socket.on('keyInfo', (cmd) => {
       if (cmd.cryptKey && cmd.signKey) {
         notepadscreenid.cryptKey = cmd.cryptKey
         notepadscreenid.signKey = cmd.signKey
         // note userhash is enforced by the calling sequence
         this.addUpdateCryptoIdent(
           notepadscreenid as typeof notepadscreenid & {
-            signKey: string
-            cryptKey: string
+            signKey: WireJsonWebKey
+            cryptKey: WireJsonWebKey
             userhash: string
           }
         )
@@ -438,8 +448,8 @@ export class NoteScreenConnection extends CommonConnection {
       if (notepadscreenid.cryptKey && notepadscreenid.signKey) {
         this.handleKeymasterQuery(
           notepadscreenid as typeof notepadscreenid & {
-            signKey: string
-            cryptKey: string
+            signKey: WireJsonWebKey
+            cryptKey: WireJsonWebKey
             userhash: string
           }
         )
@@ -510,7 +520,7 @@ export class NoteScreenConnection extends CommonConnection {
       })
     })
 
-    socket.on('closevideoquestion', (cmd: { id: string }) => {
+    socket.on('closevideoquestion', (cmd) => {
       this.closeVideoQuestion(notepadscreenid, cmd).catch((error) => {
         console.log('Problem in closeVideoQuestion', error)
       })
@@ -704,7 +714,10 @@ export class NoteScreenConnection extends CommonConnection {
           callback({ sha, tsha, name })
         } catch (error) {
           console.log('uploadPicture error', error)
-          callback({ error, name })
+          callback({
+            error: error instanceof Error ? error.message : String(error),
+            name
+          })
         }
       }
     )
@@ -805,7 +818,9 @@ export class NoteScreenConnection extends CommonConnection {
     })
   }
 
-  async SocketHandlerScreen(socket: AuthenticatedSocket) {
+  async SocketHandlerScreen(
+    socket: AuthenticatedSocket<ClientToServerEvents, ServerToClientEvents>
+  ) {
     const address = socket?.handshake?.headers?.['x-forwarded-for']
       ?.toString()
       ?.split(',')
@@ -927,8 +942,8 @@ export class NoteScreenConnection extends CommonConnection {
       const token = await this.getScreenToken(curtoken)
       this.updateNotescreenActive(
         purescreen as NotepadScreenIdType & {
-          cryptKey: string
-          signKey: string
+          cryptKey: WireJsonWebKey
+          signKey: WireJsonWebKey
           userhash: string
         }
       )
@@ -1019,8 +1034,8 @@ export class NoteScreenConnection extends CommonConnection {
         purescreen.signKey = cmd.signKey
         this.addUpdateCryptoIdent(
           purescreen as typeof purescreen & {
-            signKey: string
-            cryptKey: string
+            signKey: WireJsonWebKey
+            cryptKey: WireJsonWebKey
             userhash: string
           }
         )
@@ -1028,13 +1043,15 @@ export class NoteScreenConnection extends CommonConnection {
     })
 
     socket.on('keymasterQuery', () => {
-      this.handleKeymasterQuery(
-        purescreen as typeof purescreen & {
-          signKey: string
-          cryptKey: string
-          userhash: string
-        }
-      )
+      if (purescreen.cryptKey && purescreen.signKey) {
+        this.handleKeymasterQuery(
+          purescreen as typeof purescreen & {
+            signKey: WireJsonWebKey
+            cryptKey: WireJsonWebKey
+            userhash: string
+          }
+        )
+      }
     })
 
     socket.on('disconnect', () => {
@@ -1466,7 +1483,7 @@ export class NoteScreenConnection extends CommonConnection {
       poll,
       limited,
       participants
-    }: { poll: LecturePoll; limited: boolean; participants?: string[] }
+    }: { poll: LecturePollInfo; limited: boolean; participants?: string[] }
   ) {
     const roomname = this.getRoomName(lectureuuid)
     // ok first thing, we have to create a salt and set it in redis!
@@ -1867,7 +1884,7 @@ export class NoteScreenConnection extends CommonConnection {
   async handleKeymasterQueryResponse(
     args: NotepadScreenIdType,
     data: { bidding: number },
-    socket: Socket
+    socket: FailsSocket
   ) {
     let now = Date.now() / 1000
     args.keymaster = false
@@ -1953,20 +1970,18 @@ export class NoteScreenConnection extends CommonConnection {
     }
   }
 
-  async emitCryptoIdent(socket: Socket, args: NotepadScreenOnlyIdType) {
+  async emitCryptoIdent(socket: FailsSocket, args: NotepadScreenOnlyIdType) {
     const allidents = await this.redis.hGetAll(
       'lecture:{' + args.lectureuuid + '}:idents'
     )
+    const parsedIdents: Record<string, WireCryptoIdentity> = {}
     for (const id in allidents) {
-      allidents[id] = JSON.parse(allidents[id])
+      parsedIdents[id] = JSON.parse(allidents[id])
     }
-    socket.emit('identList', allidents)
+    socket.emit('identList', parsedIdents)
   }
 
-  async handleAVoffer(
-    args: NotepadScreenIdType,
-    cmd: { type: 'video' | 'audio' | 'screen'; db: number; miScChg: boolean }
-  ) {
+  async handleAVoffer(args: NotepadScreenIdType, cmd: AVOfferEmitPayload) {
     // ok to things to do, inform the others about the offer
     // and store the information in redis
 
@@ -2031,7 +2046,7 @@ export class NoteScreenConnection extends CommonConnection {
     const message = {
       id: cmd.id,
       displayname: cmd.displayname,
-      userhash: args.userhash
+      userhash: cmd.userhash
     }
 
     this.notepadio.to(roomname).emit('videoquestion', message)
@@ -2044,8 +2059,8 @@ export class NoteScreenConnection extends CommonConnection {
         [
           'permitted:' + cmd.id,
           JSON.stringify({
-            displayname: args.displayname,
-            userhash: args.userhash
+            displayname: cmd.displayname,
+            userhash: cmd.userhash
           })
         ]
       )
@@ -2225,8 +2240,8 @@ export class NoteScreenConnection extends CommonConnection {
 
   async updateNotescreenActive(
     args: NotepadScreenIdType & {
-      cryptKey: string
-      signKey: string
+      cryptKey: WireJsonWebKey
+      signKey: WireJsonWebKey
       userhash: string
     }
   ) {
