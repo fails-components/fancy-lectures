@@ -14,7 +14,14 @@
     "sourceMap": true,
     "types": ["node"]
   },
-  "exclude": ["**/node_modules", "**/dist", "docs"],
+  "exclude": [
+    "**/node_modules",
+    "**/dist",
+    "docs",
+    "packages/app",
+    "packages/lectureapp",
+    "deploy/migrateassets"
+  ],
   "references": [
     { "path": "./packages/assets" },
     { "path": "./packages/avkeystore" },

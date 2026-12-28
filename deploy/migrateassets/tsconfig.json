@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "emitDeclarationOnly": true,
+    "outDir": "./dist",
+    "rootDir": ".",
+    "declaration": true,
+    "target": "esnext",
+    "module": "nodenext",
+    "lib": ["ES2024"],
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true
+  },
+  "include": ["migrate.ts"],
+  "exclude": ["node_modules", "dist"]
+}

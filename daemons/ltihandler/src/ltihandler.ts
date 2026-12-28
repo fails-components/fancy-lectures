@@ -273,11 +273,7 @@ export class LtiHandler {
         }
 
         try {
-          if (
-            !jwt.verify(req.body.id_token, key, {
-              /* nonce: ADD */
-            })
-          )
+          if (!jwt.verify(req.body.id_token, key, {/* nonce: ADD */}))
             return res
               .status(400)
               .send({ status: 400, error: 'jwt verification failure' })

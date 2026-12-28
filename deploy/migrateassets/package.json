@@ -2,29 +2,27 @@
   "name": "migrateassets",
   "version": "2.0.2",
   "description": "Migrate data from/to object storage to directory storage",
-  "main": "migrate.js",
+  "main": "migrate.ts",
   "type": "module",
   "private": true,
   "engines": {
-    "node": ">=16"
+    "node": ">=24"
   },
   "scripts": {
-    "start": "node migrate.js",
-    "dev": "nodemon -r dotenv/config migrate.js",
-    "2cloud": "node migrate.js 2cloud",
-    "2files": "node migrate.js 2files",
-    "syncmissing": "node migrate.js syncmissing",
-    "syncCloudToFiles": "node migrate.js syncCloudToFiles",
-    "syncFilesToCloud": "node migrate.js syncFilesToCloud",
+    "start": "node migrate.ts",
+    "dev": "node --watch migrate.ts",
+    "2cloud": "node migrate.ts 2cloud",
+    "2files": "node migrate.ts 2files",
+    "syncmissing": "node migrate.ts syncmissing",
+    "syncCloudToFiles": "node migrate.ts syncCloudToFiles",
+    "syncFilesToCloud": "node migrate.ts syncFilesToCloud",
     "test": "run-s test:lint",
     "test:lint": "eslint ."
   },
   "devDependencies": {
     "@babel/core": "^7.28.0",
     "@babel/eslint-parser": "^7.28.6",
-    "classnames": "^2.2.6",
     "cross-env": "^7.0.3",
-    "dotenv": "^16.4.7",
     "eslint": "^9.39.2",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-import": "^2.32.0",

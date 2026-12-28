@@ -28,12 +28,22 @@ import { finished } from 'stream/promises'
 import type { PathLike } from 'node:fs'
 import type { Request } from 'express'
 
-type AssetsOptions = {
-  datadir: string
-  dataurl: string
-  webservertype: 'local' | 'nginx' | 'openstackswift' | 's3'
-  savefile?: 'fs' | 'openstackswift' | 's3'
-  privateKey: string
+export type AssetWebServerType = 'local' | 'nginx' | 'openstackswift' | 's3'
+export type AssetSaveFileType = 'fs' | 'openstackswift' | 's3'
+export type ShaInput = string | { toString(encoding: 'hex'): string }
+
+export interface AssetListEntry {
+  id: string
+  size: number
+  mime?: string
+}
+
+export type AssetsOptions = {
+  datadir?: string
+  dataurl?: string
+  webservertype?: AssetWebServerType
+  savefile?: AssetSaveFileType
+  privateKey?: string
   swift?: {
     account: string
     container: string
@@ -79,10 +89,10 @@ interface BusBoyFile {
 
 export class FailsAssets {
   private datadir: string
-  private dataurl: string
-  private webservertype: 'local' | 'nginx' | 'openstackswift' | 's3'
-  private savefile?: 'fs' | 'openstackswift' | 's3'
-  private privateKey: string
+  private dataurl?: string
+  private webservertype?: AssetWebServerType
+  private savefile?: AssetSaveFileType
+  private privateKey?: string
   // swift webserver
   private swiftaccount?: string
   private swiftcontainer?: string
@@ -214,10 +224,14 @@ export class FailsAssets {
     }
   }
 
-  async getAssetList() {
+  private toShaHex(sha: ShaInput): string {
+    return typeof sha === 'string' ? sha : sha.toString('hex')
+  }
+
+  async getAssetList(): Promise<AssetListEntry[]> {
     if (this.savefile === 's3') {
       let marker
-      const fslist = []
+      const fslist: AssetListEntry[] = []
       while (true) {
         const host = this.s3bucket + '.' + this.s3host
         const uri = '/'
@@ -252,14 +266,21 @@ export class FailsAssets {
             throw new Error('get list failed')
           }
           if (response.data) {
-            const contents = this.xmlparser.parse(response.data)
+            const rawContents = this.xmlparser.parse(response.data)
               ?.ListBucketResult?.Contents
-            if (contents) {
+            const contents = Array.isArray(rawContents)
+              ? rawContents
+              : rawContents
+                ? [rawContents]
+                : []
+            if (contents.length > 0) {
               fslist.push(
-                ...contents.map((el: { Key: any; Size: any }) => ({
-                  id: el.Key,
-                  size: el.Size
-                }))
+                ...contents.map(
+                  (el: { Key: string | number; Size: string | number }) => ({
+                    id: String(el.Key),
+                    size: Number(el.Size)
+                  })
+                )
               )
               marker = contents[contents.length - 1].Key
             } else break
@@ -273,7 +294,7 @@ export class FailsAssets {
       return fslist
     } else if (this.savefile === 'openstackswift') {
       let marker
-      const fslist = []
+      const fslist: AssetListEntry[] = []
       while (true) {
         let response
         try {
@@ -294,10 +315,14 @@ export class FailsAssets {
           if (response.data?.length) {
             fslist.push(
               ...response.data.map(
-                (el: { name: any; bytes: any; content_type: any }) => ({
-                  id: el.name,
-                  size: el.bytes,
-                  mime: el.content_type
+                (el: {
+                  name: string
+                  bytes: number | string
+                  content_type?: string
+                }) => ({
+                  id: String(el.name),
+                  size: Number(el.bytes),
+                  mime: el.content_type ? String(el.content_type) : undefined
                 })
               )
             )
@@ -313,8 +338,7 @@ export class FailsAssets {
     } else if (this.savefile === 'fs') {
       console.log('datadir', this.datadir)
       const startsearch = this.datadir + '/'
-      const fslist: { id: string; size: number; mime: string | undefined }[] =
-        []
+      const fslist: AssetListEntry[] = []
       const searchdir = async (path: PathLike) => {
         const dirfiles = await readdir(path)
         for await (const file of dirfiles) {
@@ -534,10 +558,10 @@ export class FailsAssets {
     return token?.token
   }
 
-  getFileURL(sha: { toString(p: 'hex'): string }, mimetype: string) {
+  getFileURL(sha: ShaInput, mimetype: string) {
     if (this.webservertype === 's3') {
       const host = this.s3bucket + '.' + this.s3host
-      const shahex = sha.toString('hex')
+      const shahex = this.toShaHex(sha)
       const uri = '/' + shahex
       const path = 'https://' + (this.s3alturl || host) + uri
       const headers = { Host: this.s3alturl || host }
@@ -585,13 +609,13 @@ export class FailsAssets {
         .replace(/\+/g, '-')
         .replace(/\//g, '_')
 
-      let mydataurl = this.dataurl
+      let mydataurl = this.dataurl ?? ''
       if (mydataurl === '/') mydataurl = ''
 
       return mydataurl + url + '?md5=' + mdhash + '&expires=' + expires
     } else if (this.webservertype === 'openstackswift') {
       const expires = Math.floor(Date.now() / 1000) + 60 * 60 * 24
-      const shahex = sha.toString('hex')
+      const shahex = this.toShaHex(sha)
       if (
         typeof this.swiftaccount === 'undefined' ||
         typeof this.swiftcontainer === 'undefined' ||
@@ -621,8 +645,8 @@ export class FailsAssets {
       throw new Error('unsupported webservertype assets:' + this.webservertype)
   }
 
-  shatofilenameLocal(sha: { toString: (arg0: 'hex') => string }, mime: string) {
-    const shahex = sha.toString('hex')
+  shatofilenameLocal(sha: ShaInput, mime: string) {
+    const shahex = this.toShaHex(sha)
     const dir =
       this.datadir + '/' + shahex.substr(0, 2) + '/' + shahex.substr(2, 4)
     return dir + '/' + shahex + this.mimeToExtension(mime)
@@ -695,17 +719,17 @@ export class FailsAssets {
     }
   }
 
-  async shamkdirLocal(sha: { toString: (arg0: 'hex') => string }) {
-    const shahex = sha.toString('hex')
+  async shamkdirLocal(sha: ShaInput) {
+    const shahex = this.toShaHex(sha)
     const dir =
       this.datadir + '/' + shahex.substr(0, 2) + '/' + shahex.substr(2, 4)
     await mkdir(dir, { recursive: true })
   }
 
   async readFileStream(
-    sha: { toString: (arg0: string) => any },
-    mime: string | ((p: string) => void)
-  ) {
+    sha: ShaInput,
+    mime: string | ((mime: string) => void)
+  ): Promise<Readable> {
     if (this.savefile === 'fs') {
       if (typeof mime !== 'string')
         throw new Error('Passed mime callback in fs case')
@@ -717,7 +741,7 @@ export class FailsAssets {
       if (typeof mime === 'string')
         throw new Error('Passed mime string in S3 case')
       const host = this.s3bucket + '.' + this.s3host
-      const shahex = sha.toString('hex')
+      const shahex = this.toShaHex(sha)
       const uri = '/' + shahex
       const path = 'https://' + host + uri
       const date = new Date()
@@ -758,7 +782,7 @@ export class FailsAssets {
         throw new Error('Passed mime callback in openstack case')
       let response
       try {
-        const shahex = sha.toString('hex')
+        const shahex = this.toShaHex(sha)
         const path =
           '/v1/' + this.swiftaccount + '/' + this.swiftcontainer + '/' + shahex
         const config: {
@@ -782,15 +806,17 @@ export class FailsAssets {
         throw error
       }
       return response?.data
+    } else {
+      throw new Error('unsupported savefile method ' + this.savefile)
     }
   }
 
   async saveFile(
-    input: Buffer | Uint8Array,
-    sha: Buffer<ArrayBuffer>,
+    input: Buffer | Uint8Array | Readable,
+    sha: ShaInput,
     mime: string,
-    size: any
-  ) {
+    size?: number
+  ): Promise<void> {
     // size is optional
     if (this.savefile === 'fs') {
       await this.shamkdirLocal(sha)
@@ -799,11 +825,14 @@ export class FailsAssets {
       await writeFile(filename, input)
     } else if (this.savefile === 's3') {
       const host = this.s3bucket + '.' + this.s3host
-      const shahex = sha.toString('hex')
+      const shahex = this.toShaHex(sha)
       const uri = '/' + shahex
       const path = 'https://' + host + uri
       const date = new Date()
-      const length = input?.length || size
+      const length = input instanceof Readable ? size : input.length || size
+      if (length === undefined) {
+        throw new Error('Missing content length for S3 upload')
+      }
       let headers: S3Headers & {
         'Content-Length': string
         'Content-Type': string
@@ -843,7 +872,7 @@ export class FailsAssets {
     } else if (this.savefile === 'openstackswift') {
       let response
       try {
-        const shahex = sha.toString('hex')
+        const shahex = this.toShaHex(sha)
         const path =
           '/v1/' + this.swiftaccount + '/' + this.swiftcontainer + '/' + shahex
         const config: {

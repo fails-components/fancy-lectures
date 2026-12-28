@@ -214,9 +214,7 @@ export class AVSDispatcher {
         | 'maxRealms'
       type hashFields = 'localClients' | 'remoteClients' | 'primaryRealms'
       type translatableFields =
-        | 'localClients'
-        | 'remoteClients'
-        | 'primaryRealms'
+        'localClients' | 'remoteClients' | 'primaryRealms'
       // ok I got a put request
       const toinsert: {
         url?: string
@@ -251,13 +249,11 @@ export class AVSDispatcher {
       }
 
       const numCheck = (field: numericFields) => {
-        if (
-          !(
-            req.body[field] !== undefined &&
-            typeof req.body[field] === 'number' &&
-            req.body[field] >= 0
-          )
-        ) {
+        if (!(
+          req.body[field] !== undefined &&
+          typeof req.body[field] === 'number' &&
+          req.body[field] >= 0
+        )) {
           throw new Error('malformed request, ' + field)
         }
         toinsert[field] = req.body[field]
@@ -275,15 +271,13 @@ export class AVSDispatcher {
 
       const hashCheck = (field: hashFields) => {
         // console.log('hash check field', field, req.body[field])
-        if (
-          !(
-            req.body[field] && // hashed values
-            Array.isArray(req.body[field]) &&
-            req.body[field].every(
-              (el) => typeof el === 'string' && el.match(/^[0-9a-zA-Z_+:/=]+$/)
-            )
+        if (!(
+          req.body[field] && // hashed values
+          Array.isArray(req.body[field]) &&
+          req.body[field].every(
+            (el) => typeof el === 'string' && el.match(/^[0-9a-zA-Z_+:/=]+$/)
           )
-        )
+        ))
           throw new Error('malformed request')
         toinsert[field] = req.body[field]
       }

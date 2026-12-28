@@ -71,6 +71,7 @@ export default [
       'packages/**/*.ts',
       'packages/**/*.tsx',
       'daemons/**/*.ts',
+      'deploy/migrateassets/**/*.ts',
       'docs/**/*.tsx'
     ],
     languageOptions: {
