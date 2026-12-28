@@ -76,6 +76,10 @@ import type {
   PollRemovePatch,
   TokenResponse
 } from '@fails-components/data/app-api-types'
+import type {
+  StoredLecture,
+  StoredLectureBoard
+} from '@fails-components/data/storage-types'
 import fileDownload from 'js-file-download'
 import { UAParser } from 'ua-parser-js'
 import { FailsConfig } from '@fails-components/config'
@@ -170,21 +174,6 @@ interface QRScanProps {
 interface QRScanState {
   qron: boolean
   nocamera?: boolean
-}
-
-interface StoredLecture {
-  uuid: string
-  title?: string
-  coursetitle?: string
-  instructors?: string[]
-  boards?: string[]
-}
-
-interface StoredLectureBoard {
-  uuidboard: string
-  uuid: string
-  board: string | number
-  boarddata: ArrayBuffer
 }
 
 type FailsDatabase = Dexie & {
@@ -431,7 +420,7 @@ class DBManager {
   private static manager: DBManager | undefined = undefined
   private db: FailsDatabase
 
-  constructor() {
+  private constructor() {
     this.db = new Dexie('FailsDatabase') as FailsDatabase
     this.db.version(1).stores({
       lectures: 'uuid, title, coursetitle', // also includes boards

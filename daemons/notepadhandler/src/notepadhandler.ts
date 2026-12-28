@@ -615,15 +615,13 @@ export class NoteScreenConnection extends CommonConnection {
     })
 
     socket.on('startPoll', (cmd) => {
-      if (
-        !(
-          cmd.poll &&
-          cmd.poll.children &&
-          cmd.poll.children.length &&
-          cmd.poll.name &&
-          /^[0-9a-zA-Z]{9}$/.test(cmd.poll.id)
-        )
-      ) {
+      if (!(
+        cmd.poll &&
+        cmd.poll.children &&
+        cmd.poll.children.length &&
+        cmd.poll.name &&
+        /^[0-9a-zA-Z]{9}$/.test(cmd.poll.id)
+      )) {
         console.log('received corrupt poll', cmd.poll)
         return
       }
@@ -1504,7 +1502,7 @@ export class NoteScreenConnection extends CommonConnection {
   async finishPoll(
     lectureuuid: string,
     data: {
-      result: { id: string; name: string; data: number[] }[]
+      result: { id: string; name: string; data: number }[]
       pollid: string
     }
   ) {

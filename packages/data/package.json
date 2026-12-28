@@ -23,17 +23,37 @@
       "development": "./src/app-api-types.ts",
       "import": "./dist/app-api-types.js",
       "default": "./dist/app-api-types.js"
+    },
+    "./storage-types": {
+      "types": "./dist/storage-types.d.ts",
+      "development": "./src/storage-types.ts",
+      "import": "./dist/storage-types.js",
+      "default": "./dist/storage-types.js"
+    },
+    "./socket-api-types": {
+      "types": "./dist/socket-api-types.d.ts",
+      "development": "./src/socket-api-types.ts",
+      "import": "./dist/socket-api-types.js",
+      "default": "./dist/socket-api-types.js"
     }
   },
   "files": [
     "src/data.ts",
     "src/app-api-types.ts",
+    "src/storage-types.ts",
+    "src/socket-api-types.ts",
     "dist/data.d.ts",
     "dist/data.d.ts.map",
     "dist/data.js",
     "dist/app-api-types.d.ts",
     "dist/app-api-types.d.ts.map",
     "dist/app-api-types.js",
+    "dist/storage-types.d.ts",
+    "dist/storage-types.d.ts.map",
+    "dist/storage-types.js",
+    "dist/socket-api-types.d.ts",
+    "dist/socket-api-types.d.ts.map",
+    "dist/socket-api-types.js",
     "failslogo.svg",
     "failslogolicensereadme.txt"
   ],

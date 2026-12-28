@@ -331,7 +331,7 @@ export interface StrictSink {
   dataApp(time: Time, buffer: Uint8Array | ArrayBuffer): void
 }
 
-type CommandStateType = {
+export type CommandStateType = {
   time?: number
   scrollx?: number
   scrolly?: number
@@ -447,6 +447,13 @@ export class Container implements StrictSink {
 
   scrollBoard(time: Time, _clientnum: ClientType, x: number, y: number) {
     // clientnum is ignored, only relevant for live scrolling
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      console.error('Container.scrollBoard: invalid scroll coordinates', {
+        x,
+        y
+      })
+      return
+    }
     const tempbuffer = new ArrayBuffer(32) // actually it is a waste, but may be we need it later
     const dataview = new DataView(tempbuffer)
 
@@ -1111,9 +1118,9 @@ export class MemContainer extends Container {
     return pos + length
   }
 
-  getCurCommandState() {
+  getCurCommandState(): CommandStateType {
     let contpos = 0
-    const commandstate = {}
+    const commandstate: CommandStateType = {}
     while (contpos >= 0) {
       contpos = this.reparseCommand(contpos, commandstate)
       // console.log("contpos",contpos);
@@ -1775,7 +1782,7 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     w: number,
     pressure: number
   ) {
-    if (this.blocked) return
+    if (this.blocked_) return
     const object = objnum
 
     let timeset = time
@@ -1797,7 +1804,7 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     pressure: number
   ) {
     // console.log("FDD aTP",this);
-    if (this.blocked) return
+    if (this.blocked_) return
     let client = curclient ?? this.curclientnum
     let timeset = time
     if (!timeset) timeset = now() - this.starttime
@@ -1813,7 +1820,7 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     curclient: DisClientNum<SinkType>
   ) {
     // console.log("FDD fP",this);
-    if (this.blocked) return
+    if (this.blocked_) return
     let client = curclient ?? this.curclientnum
     let timeset = time
     if (!timeset) timeset = now() - this.starttime
@@ -1829,6 +1836,13 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     x: number,
     y: number
   ) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) {
+      console.error('Dispatcher.scrollBoard: invalid scroll coordinates', {
+        x,
+        y
+      })
+      return
+    }
     this.setTimeandScrollPos(time, x, y)
     let timeset = time
     if (!timeset) timeset = now() - this.starttime
@@ -1848,7 +1862,7 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     uuid: string
   ) {
     // console.log("addPicture in failsdata dispatcher before blocked");
-    if (this.blocked) return
+    if (this.blocked_) return
     // var object=this.fixObjNumber(objnum);
     const object = objnum
 
@@ -1877,7 +1891,7 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     fColor: number,
     lw: number
   ) {
-    if (this.blocked) return
+    if (this.blocked_) return
     const object = objnum
 
     let timeset = time
@@ -1909,7 +1923,7 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     curclient: DisClientNum<SinkType>,
     storagenum: DrawContainerId
   ) {
-    if (this.blocked) return
+    if (this.blocked_) return
     let client = curclient ?? this.curclientnum
     let timeset = time
     if (!timeset) timeset = now() - this.starttime
@@ -1926,7 +1940,7 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     x: number,
     y: number
   ) {
-    if (this.blocked) return
+    if (this.blocked_) return
     let client = curclient ?? this.curclientnum
     let timeset = time
     if (!timeset) timeset = now() - this.starttime
@@ -1946,7 +1960,7 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     sha: string,
     appid: string
   ) {
-    if (this.blocked) return
+    if (this.blocked_) return
     let timeset = time
     if (!timeset) timeset = now() - this.starttime
     this.datasinklist.forEach((sink) =>
@@ -1955,14 +1969,14 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
   }
 
   closeApp(time: DisTimeType<SinkType>) {
-    if (this.blocked) return
+    if (this.blocked_) return
     let timeset = time
     if (!timeset) timeset = now() - this.starttime
     this.datasinklist.forEach((sink) => sink.closeApp(timeset))
   }
 
   dataApp(time: DisTimeType<SinkType>, buffer: ArrayBuffer | Uint8Array) {
-    if (this.blocked) return
+    if (this.blocked_) return
     let timeset = time
     if (!timeset) timeset = now() - this.starttime
     this.datasinklist.forEach((sink) => sink.dataApp(timeset, buffer))
@@ -1976,7 +1990,7 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
     height: number,
     deactivate: boolean
   ) {
-    if (this.blocked) return
+    if (this.blocked_) return
     let timeset = time
     if (!timeset) timeset = now() - this.starttime
     this.datasinklist.forEach((sink: SinkType) =>
@@ -1986,8 +2000,8 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
 
   setTimeandScrollPos(
     time: DisTimeType<SinkType>,
-    scrollx: number,
-    scrolly: number
+    scrollx?: number,
+    scrolly?: number
   ) {
     if (time) {
       // time= now()-starttime
@@ -2003,7 +2017,15 @@ export class Dispatcher<SinkType extends Sink | StrictSink> {
 
   protected curclientnum = 0
 
-  protected blocked = false
+  public get blocked(): boolean {
+    return this.blocked_
+  }
+
+  public set blocked(value: boolean) {
+    this.blocked_ = value
+  }
+
+  protected blocked_ = false
 
   protected scrollx = 0
   protected scrolly = 0
@@ -2126,7 +2148,7 @@ type NetMoveApp = {
   deactivate: boolean
 }
 
-type NetCommands =
+export type NetCommands =
   | NetStartPath
   | NetAddToPath
   | NetFinishPath

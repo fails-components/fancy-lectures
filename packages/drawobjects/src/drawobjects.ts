@@ -90,7 +90,7 @@ export class DrawObject {
       if (
         !this.preshift_ ||
         this.preshift_.x !== shift.x ||
-        this.preshift_.x !== shift.y
+        this.preshift_.y !== shift.y
       ) {
         this.clearRenderCache()
         this.preshift_ = { x: shift.x, y: shift.y }
@@ -132,7 +132,7 @@ export class DrawObject {
     throw new Error('commitPreshift is not implemented')
   }
 
-  copyAndDeselect(target: ShiftTarget, shift: DrawObjectShift) {
+  copyAndDeselect(target: ShiftTarget, shift: DrawObjectShift): DrawObject {
     // implement in derived class
     // return the copied object
     throw new Error('copyAndDeselect is not implemented')
@@ -167,7 +167,7 @@ export class DrawObject {
     this.clearRenderCache()
   }
 
-  doPointTest(pointTest: PointTest) {
+  doPointTest(pointTest: PointTest): boolean {
     throw new Error('doPointTest is not implemented')
   }
 
@@ -208,9 +208,9 @@ export class DrawObjectPicture extends DrawObject {
     this.posy_ = y
     this.width_ = width
     this.height_ = height
-    this.uuid = uuid
+    this.uuid_ = uuid
     this.url_ = url
-    this.urlthumb = urlthumb
+    this.urlthumb_ = urlthumb
     this.mimetype_ = mimetype
     this.inited = true
     this.clearRenderCache()
@@ -326,7 +326,7 @@ export class DrawObjectPicture extends DrawObject {
           this.posy + (this.preshift?.y ?? 0),
           this.width,
           this.height,
-          this.uuid
+          this.uuid_
         )
         target.deselect() // signals that the selection should be removed
         this.uncommitted = false
@@ -353,10 +353,10 @@ export class DrawObjectPicture extends DrawObject {
       this.posy + (this.preshift?.y ?? 0) + shift.y,
       this.width,
       this.height,
-      this.uuid,
+      this.uuid_,
       this.url,
       this.mimetype,
-      this.urlthumb
+      this.urlthumb_
     )
     this.deselect()
     newobj.select()
@@ -387,6 +387,14 @@ export class DrawObjectPicture extends DrawObject {
     return this.url_
   }
 
+  get uuid(): string {
+    return this.uuid_
+  }
+
+  get urlthumb(): string | undefined {
+    return this.urlthumb_
+  }
+
   get mimetype() {
     return this.mimetype_
   }
@@ -398,9 +406,9 @@ export class DrawObjectPicture extends DrawObject {
   private posy_: number = 0
   private width_: number = 0
   private height_: number = 0
-  private uuid: string = ''
+  private uuid_: string = ''
   private url_: string | undefined = undefined
-  private urlthumb: string | undefined = undefined
+  private urlthumb_: string | undefined = undefined
   private mimetype_: string | undefined = undefined
 }
 
@@ -867,7 +875,7 @@ export class DrawObjectGlyph extends DrawObject {
     this.startradius = penw * 0.5
     this.penwidth_ = penwidth
     this.color_ = scolor
-    this.area = {
+    this.area_ = {
       left: -2 * penw,
       right: 2 * penw,
       top: -2 * penw,
@@ -910,7 +918,7 @@ export class DrawObjectGlyph extends DrawObject {
     dx *= 1 / norm
     dy *= 1 / norm
 
-    const ws = this.area
+    const ws = this.area_
     const pw = wpenw
     this.lastpoint = { x: px, y: py }
     this.pathpoints.push({
@@ -919,7 +927,7 @@ export class DrawObjectGlyph extends DrawObject {
       w: pw,
       press: pressure ?? this.pressure
     })
-    this.area = {
+    this.area_ = {
       left: Math.min(px - sx - 2 * pw, ws.left),
       right: Math.max(px - sx + 2 * pw, ws.right),
       top: Math.min(py - sy - 2 * pw, ws.top),
@@ -1716,10 +1724,10 @@ export class DrawObjectGlyph extends DrawObject {
     const sx = this.startpoint.x
     const sy = this.startpoint.y
     return {
-      left: (this.area.left + sx) * this.isvgscale,
-      right: (this.area.right + sx) * this.isvgscale,
-      top: (this.area.top + sy) * this.isvgscale,
-      bottom: (this.area.bottom + sy) * this.isvgscale
+      left: (this.area_.left + sx) * this.isvgscale,
+      right: (this.area_.right + sx) * this.isvgscale,
+      top: (this.area_.top + sy) * this.isvgscale,
+      bottom: (this.area_.bottom + sy) * this.isvgscale
     }
   }
 
@@ -1743,6 +1751,10 @@ export class DrawObjectGlyph extends DrawObject {
     return this.penwidth_
   }
 
+  get area(): RectType {
+    return this.area_
+  }
+
   private svgscale_ = 2000 // should be kept constant
   private isvgscale = 1 / this.svgscale_
   private svgpathversion = -1
@@ -1757,7 +1769,7 @@ export class DrawObjectGlyph extends DrawObject {
   private startradius: number = 0
   private penwidth_: number = 0
   private color_: string = ''
-  private area: RectType = {
+  private area_: RectType = {
     left: 0,
     right: 0,
     top: 0,
