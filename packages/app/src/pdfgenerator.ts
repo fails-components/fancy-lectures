@@ -80,7 +80,7 @@ function base64Toab(base64: string): ArrayBuffer {
   return bytes.buffer
 }
 
-function toContainerId(name: string | number): ContainerId {
+function toContainerId(name: string | number): ContainerId | undefined {
   if (name === 'command' || name === 'jupyter') {
     return name
   }
@@ -88,15 +88,15 @@ function toContainerId(name: string | number): ContainerId {
     if (Number.isInteger(name) && name >= 0) {
       return name
     }
-    throw new Error(`Invalid container id: ${name}`)
+    console.error(`Invalid container id: ${name}`)
+    return undefined
   }
-  if (/^\d+$/.test(name)) {
-    const parsed = Number.parseInt(name, 10)
-    if (Number.isSafeInteger(parsed) && parsed >= 0) {
-      return parsed
-    }
+  const parsed = Number(name)
+  if (Number.isSafeInteger(parsed) && parsed >= 0 && String(parsed) === name) {
+    return parsed
   }
-  throw new Error(`Invalid container id: ${name}`)
+  console.error(`Invalid container id: ${name}`)
+  return undefined
 }
 
 export class PDFGenerator extends DrawObjectContainer {
@@ -160,10 +160,9 @@ export class PDFGenerator extends DrawObjectContainer {
 
     // load the board into the collection
     options.boards.forEach((el) => {
-      this.collection.replaceStoredData(
-        toContainerId(el.name),
-        base64Toab(el.data)
-      )
+      const containerId = toContainerId(el.name)
+      if (containerId === undefined) return
+      this.collection.replaceStoredData(containerId, base64Toab(el.data))
     })
 
     if (options.boardsnotes) {
@@ -173,7 +172,9 @@ export class PDFGenerator extends DrawObjectContainer {
       )
       this.collectionnotes = collectionnotes
       options.boardsnotes.forEach((el) => {
-        collectionnotes.replaceStoredData(toContainerId(el.name), el.data)
+        const containerId = toContainerId(el.name)
+        if (containerId === undefined) return
+        collectionnotes.replaceStoredData(containerId, el.data)
       })
     }
   }

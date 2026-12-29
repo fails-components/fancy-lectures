@@ -1683,10 +1683,10 @@ export class DrawObjectGlyph extends DrawObject {
     }
 
     pathstrings[2 * plength + 1] = 'Z'
-    console.log('pathstrings mystery', pathstrings)
+    // console.log('pathstrings mystery', pathstrings)
     this.svgpathstring = pathstrings.join('')
     this.svgpathversion = this.version
-    console.log('calculated path', this.svgpathstring)
+    // console.log('calculated path', this.svgpathstring)
     return this.svgpathstring
   }
 

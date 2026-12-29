@@ -354,7 +354,18 @@ class QRScan extends Component<QRScanProps, QRScanState> {
   }
 
   private async turnQRon(): Promise<void> {
-    if (this.videoele.current) {
+    if (!this.videoele.current) {
+      return
+    }
+    if (!(await QrScanner.hasCamera())) {
+      console.log('no camera')
+      this.setState({ nocamera: true })
+      return
+    }
+    this.setState({ qron: true }, () => {
+      if (!this.videoele.current) {
+        return
+      }
       this.qrscan = new QrScanner(
         this.videoele.current,
         (result) => {
@@ -363,17 +374,12 @@ class QRScan extends Component<QRScanProps, QRScanState> {
         },
         { returnDetailedScanResult: true }
       )
-      if (await QrScanner.hasCamera()) {
-        console.log('start qr scanning')
-        await this.qrscan.start()
-        this.setState({ qron: true })
-      } else {
-        console.log('no camera')
-        this.qrscan.destroy()
-        this.qrscan = null
-        this.setState({ nocamera: true })
-      }
-    }
+      console.log('start qr scanning')
+      this.qrscan.start().catch((err) => {
+        console.error('Failed to start QR scanner', err)
+        this.turnQRoff()
+      })
+    })
   }
 
   private turnQRoff(): void {
