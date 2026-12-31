@@ -89,7 +89,7 @@ export interface NoteScreenBaseNotepadProps extends NoteScreenBaseCommonProps {
   toggleFullscreen: (
     event: React.MouseEvent<HTMLButtonElement>
   ) => void | Promise<void>
-  sendChatMessage: (options: { chattext: string }) => void
+  sendChatMessage: (options: { chattext: string }) => void | Promise<boolean>
   arrangebuttoncallback: () => void
   pictbuttoncallback: () => void
   ipynbbuttoncallback: () => void

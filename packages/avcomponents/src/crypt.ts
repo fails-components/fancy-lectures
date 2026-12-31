@@ -117,11 +117,18 @@ export class AVEncrypt extends AVTransformStream<
 
     const keystore = this.keyStore
 
-    const curkeyid = await keystore.getCurKeyId()
-    if (curkeyid !== this.keyindex && chunk.frame.type === 'key') {
-      // we only change the key on keyframes!
-      this.key = await keystore.getKey(curkeyid)
-      this.keyindex = curkeyid
+    try {
+      const curkeyid = await keystore.getCurKeyId()
+      if (curkeyid !== this.keyindex && chunk.frame.type === 'key') {
+        // we only change the key on keyframes!
+        this.key = await keystore.getKey(curkeyid)
+        this.keyindex = curkeyid
+      }
+    } catch (error) {
+      console.error('AVEncrypt failed to obtain encryption key:', error)
+      this.key = null
+      this.keyindex = null
+      return
     }
 
     if (!this.key || this.keyindex === null) {
@@ -252,6 +259,8 @@ export class AVDecrypt<
     } catch (error) {
       console.log('AVDecrypt error', error)
       console.log('Debug AVDecrypt', chunk)
+      this.key = null
+      this.keyindex = null
       if (chunk.metadata && chunk.metadata.decoderConfig)
         this.storedDecoderConfig = chunk.metadata.decoderConfig
       this.skipToKeyFrame = true

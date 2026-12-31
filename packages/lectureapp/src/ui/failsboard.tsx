@@ -270,7 +270,10 @@ export class FailsBoard
         if (text === 'Encrypted' && encData && iv && keyindex !== undefined) {
           isEncrypted = true
           const decoder = new TextDecoder()
-          const key = await this.keystore.getKey(keyindex)
+          const key = await this.keystore.getKey(
+            keyindex,
+            FailsBasis.CHAT_KEY_TIMEOUT_MS
+          )
           const decdata = await globalThis.crypto.subtle.decrypt(
             {
               name: 'AES-GCM',
@@ -1019,12 +1022,12 @@ export class FailsBoard
                   this.startUpAVinterface()
                 }
           }
-          sendChatMessage={({ chattext }) => {
+          sendChatMessage={({ chattext }) =>
             this.sendChatMessageInt({
               chattext,
               showSendername: true
             })
-          }}
+          }
           dataProcessingAgreementURL={this.state.dataProcessingAgreementURL}
           dataProcessingAgreementLabel={this.state.dataProcessingAgreementLabel}
           imprintURL={this.state.imprintURL}

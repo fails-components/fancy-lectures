@@ -133,6 +133,10 @@ class SocketWorker {
   private keymaster = false
   private keymasterQueryTime: number | undefined
   private keymasterGeneratingKeys = false
+  private pendingReceiveKeys = new Map<
+    string,
+    Parameters<ServerToClientEvents['receiveKey']>[0]
+  >()
 
   constructor() {
     this.onMessage = this.onMessage.bind(this)
@@ -174,9 +178,7 @@ class SocketWorker {
 
     const bidarray = new Uint32Array(2)
     crypto.getRandomValues(bidarray)
-    this.keymasterBidding = Math.abs(
-      ((0xfffff & bidarray[0]) << 32) | bidarray[1]
-    )
+    this.keymasterBidding = (bidarray[0] & 0xfffff) * 2 ** 32 + bidarray[1]
     setInterval(this.periodicStatusCheck, 1000)
   }
 
@@ -429,6 +431,7 @@ class SocketWorker {
         keynumProm,
         pubkeyProm
       ])
+      if (this.socket !== socket || !this.keymaster) return
 
       const digestProm = crypto.subtle.digest('SHA-256', pubkey)
 
@@ -441,6 +444,7 @@ class SocketWorker {
       }
 
       await this.generateSendKeyObjs()
+      if (this.socket !== socket || !this.keymaster) return
 
       // ok, now we iterate over all identities and send out the stuff
       const nowborder = Date.now() - 60 * 5 * 1000
@@ -453,6 +457,7 @@ class SocketWorker {
       this.keyobject.digest = await digestProm
 
       await Promise.all(allprom)
+      if (this.socket !== socket) return
       this.informUpdatedKeys()
     } catch (error) {
       console.log('generateKeysAndSend failed', error)
@@ -631,12 +636,22 @@ class SocketWorker {
         const iden = data.identity
         try {
           const el = await toIden(iden, data.id)
+          if (this.socket !== socket) return
           this.idents[data.id] = el
 
-          if (this.keymaster && data.id !== socket.id) {
+          if (
+            this.keymaster &&
+            data.id !== socket.id &&
+            this.keyobject.keyRec &&
+            this.keyobject.keyE2E &&
+            this.keyobject.keynum !== undefined
+          ) {
             await this.generateSendKeyObjs()
+            if (this.socket !== socket) return
             await this.sendAndEncrypt({ ...el, id: data.id }, socket)
           }
+          await this.flushPendingReceiveKey(data.id, socket)
+          if (this.socket !== socket) return
           this.informIdentities()
         } catch (error) {
           console.log('error identUpdate', error, this.keyobject)
@@ -660,6 +675,7 @@ class SocketWorker {
       if (data.id) {
         console.log('identDelete2', this.idents[data.id])
         if (this.idents[data.id]) delete this.idents[data.id].lastaccess
+        this.pendingReceiveKeys.delete(data.id)
         this.informIdentities()
       }
     })
@@ -668,17 +684,22 @@ class SocketWorker {
     socket.on('identList', async (data) => {
       const now = Date.now()
       for (const id in data) {
+        if (this.socket !== socket) return
         if (
           data[id].signKey &&
           data[id].cryptKey &&
           now - 60 * 5 * 1000 - Number(data[id].lastaccess) < 0
         ) {
-          const newid = toIden(data[id], id)
-          this.idents[id] = await newid
+          const newid = await toIden(data[id], id)
+          if (this.socket !== socket) return
+          this.idents[id] = newid
+          await this.flushPendingReceiveKey(id, socket)
           // console.log('identList added', id)
         } else {
           delete this.idents[id]
+          this.pendingReceiveKeys.delete(id)
         }
+        if (this.socket !== socket) return
         this.informIdentities()
       }
     })
@@ -709,108 +730,7 @@ class SocketWorker {
 
     socket.removeAllListeners('receiveKey')
     socket.on('receiveKey', async (data) => {
-      if (!data.message) return
-      let message: DeserializedKeyMessage | undefined
-      try {
-        const cryptKeyPair =
-          this.cryptKeyPair ?? (this.cryptKeyPair = await this.cryptKeyPairProm)
-        const rawMessage =
-          data.message instanceof Uint8Array
-            ? (data.message as Uint8Array<ArrayBuffer>)
-            : new Uint8Array(data.message)
-        const rawSignature =
-          data.signature instanceof Uint8Array
-            ? (data.signature as Uint8Array<ArrayBuffer>)
-            : data.signature
-
-        message = BSONdeserialize(rawMessage) as DeserializedKeyMessage
-        if (message.id === socket.id) {
-          console.log('Receiving own key, bad things happening')
-          return
-        }
-
-        let decryptedKeyRec: ArrayBuffer | undefined
-        if (message.keyRec) {
-          // console.log('message inspect', message)
-          decryptedKeyRec = await crypto.subtle.decrypt(
-            {
-              name: 'RSA-OAEP'
-            },
-            cryptKeyPair.privateKey,
-            message.keyRec.buffer as Uint8Array<ArrayBuffer>
-          )
-        }
-        let decryptedKeyE2E: ArrayBuffer | undefined
-        if (message.keyE2E) {
-          decryptedKeyE2E = await crypto.subtle.decrypt(
-            {
-              name: 'RSA-OAEP'
-            },
-            cryptKeyPair.privateKey,
-            message.keyE2E.buffer as Uint8Array<ArrayBuffer>
-          )
-        }
-        // console.log('data stuff', data)
-        let verikey: CryptoKey | null = null
-
-        if (data.id && this.idents[data.id]) {
-          verikey = this.idents[data.id].signKey
-        }
-        if (!verikey) {
-          if (message.verifyKey && this.decodedToken()?.purpose !== 'lecture') {
-            verikey = await crypto.subtle.importKey(
-              'jwk',
-              message.verifyKey,
-              {
-                name: 'ECDSA',
-                namedCurve: 'P-384'
-              },
-              true,
-              ['verify']
-            )
-          } else throw new Error('no key for verifing')
-        }
-        // now we have to verify
-        const verified = await crypto.subtle.verify(
-          {
-            name: 'ECDSA',
-            hash: { name: 'SHA-384' }
-          },
-          verikey,
-          rawSignature,
-          rawMessage
-        )
-        if (!verified) throw new Error('verification of keymaster failed')
-        if (socket.id !== message.dest) throw new Error('destination forged')
-        if (!decryptedKeyRec || !decryptedKeyE2E)
-          throw new Error('missing key material')
-
-        this.keyobject = {
-          keynum: message.keynum,
-          exptime: message.exptime,
-          keyRec: await crypto.subtle.importKey(
-            'raw',
-            decryptedKeyRec,
-            'AES-GCM',
-            true,
-            ['encrypt', 'decrypt']
-          ),
-          keyE2E: await crypto.subtle.importKey(
-            'raw',
-            decryptedKeyE2E,
-            'AES-GCM',
-            true,
-            ['encrypt', 'decrypt']
-          ),
-          digest: await crypto.subtle.digest(
-            'SHA-256',
-            await crypto.subtle.exportKey('raw', verikey)
-          )
-        }
-        this.informUpdatedKeys()
-      } catch (error) {
-        console.log('receiveKey error', error, data.id)
-      }
+      await this.handleReceiveKey(data, socket)
     })
 
     // TODO
@@ -990,15 +910,163 @@ class SocketWorker {
     })
   }
 
+  private async flushPendingReceiveKey(
+    id: string,
+    socket: FailsSocket
+  ): Promise<void> {
+    const pendingKey = this.pendingReceiveKeys.get(id)
+    if (pendingKey) {
+      this.pendingReceiveKeys.delete(id)
+      await this.handleReceiveKey(pendingKey, socket)
+    }
+  }
+
+  private async handleReceiveKey(
+    data: Parameters<ServerToClientEvents['receiveKey']>[0],
+    socket: FailsSocket
+  ): Promise<void> {
+    if (!data.message || this.socket !== socket) return
+    let message: DeserializedKeyMessage | undefined
+    try {
+      const cryptKeyPair =
+        this.cryptKeyPair ?? (this.cryptKeyPair = await this.cryptKeyPairProm)
+      if (this.socket !== socket) return
+      const rawMessage =
+        data.message instanceof Uint8Array
+          ? (data.message as Uint8Array<ArrayBuffer>)
+          : new Uint8Array(data.message)
+      const rawSignature =
+        data.signature instanceof Uint8Array
+          ? (data.signature as Uint8Array<ArrayBuffer>)
+          : data.signature
+
+      message = BSONdeserialize(rawMessage) as DeserializedKeyMessage
+      if (message.id === socket.id) {
+        console.log('Receiving own key, bad things happening')
+        return
+      }
+      if (socket.id !== message.dest) throw new Error('destination forged')
+
+      // Resolve verification key and verify signature before decrypting
+      let verikey: CryptoKey | null = null
+
+      if (data.id && this.idents[data.id]) {
+        verikey = this.idents[data.id].signKey
+      }
+      if (!verikey) {
+        if (message.verifyKey && this.decodedToken()?.purpose !== 'lecture') {
+          verikey = await crypto.subtle.importKey(
+            'jwk',
+            message.verifyKey,
+            {
+              name: 'ECDSA',
+              namedCurve: 'P-384'
+            },
+            true,
+            ['verify']
+          )
+        } else if (this.decodedToken()?.purpose === 'lecture' && data.id) {
+          if (
+            !this.pendingReceiveKeys.has(data.id) &&
+            this.pendingReceiveKeys.size >= 32
+          ) {
+            const oldestId = this.pendingReceiveKeys.keys().next().value
+            if (oldestId !== undefined) {
+              this.pendingReceiveKeys.delete(oldestId)
+            }
+          }
+          this.pendingReceiveKeys.set(data.id, data)
+          return
+        } else throw new Error('no key for verifing')
+      }
+      const verified = await crypto.subtle.verify(
+        {
+          name: 'ECDSA',
+          hash: { name: 'SHA-384' }
+        },
+        verikey,
+        rawSignature,
+        rawMessage
+      )
+      if (!verified) throw new Error('verification of keymaster failed')
+      if (this.socket !== socket) return
+
+      // Skip stale/older keys if a newer key is already installed
+      if (
+        this.keyobject.keyE2E &&
+        this.keyobject.exptime !== undefined &&
+        message.exptime !== undefined &&
+        message.exptime <= this.keyobject.exptime
+      ) {
+        return
+      }
+
+      let decryptedKeyRec: ArrayBuffer | undefined
+      if (message.keyRec) {
+        // console.log('message inspect', message)
+        decryptedKeyRec = await crypto.subtle.decrypt(
+          {
+            name: 'RSA-OAEP'
+          },
+          cryptKeyPair.privateKey,
+          message.keyRec.buffer as Uint8Array<ArrayBuffer>
+        )
+      }
+      let decryptedKeyE2E: ArrayBuffer | undefined
+      if (message.keyE2E) {
+        decryptedKeyE2E = await crypto.subtle.decrypt(
+          {
+            name: 'RSA-OAEP'
+          },
+          cryptKeyPair.privateKey,
+          message.keyE2E.buffer as Uint8Array<ArrayBuffer>
+        )
+      }
+      if (!decryptedKeyRec || !decryptedKeyE2E)
+        throw new Error('missing key material')
+
+      const [keyRec, keyE2E, digest] = await Promise.all([
+        crypto.subtle.importKey('raw', decryptedKeyRec, 'AES-GCM', true, [
+          'encrypt',
+          'decrypt'
+        ]),
+        crypto.subtle.importKey('raw', decryptedKeyE2E, 'AES-GCM', true, [
+          'encrypt',
+          'decrypt'
+        ]),
+        crypto.subtle
+          .exportKey('raw', verikey)
+          .then((rawVeriKey) => crypto.subtle.digest('SHA-256', rawVeriKey))
+      ])
+      if (this.socket !== socket) return
+
+      this.keyobject = {
+        keynum: message.keynum,
+        exptime: message.exptime,
+        keyRec,
+        keyE2E,
+        digest
+      }
+      this.informUpdatedKeys()
+    } catch (error) {
+      console.log('receiveKey error', error, data.id)
+    }
+  }
+
   private disconnect(): void {
     console.log('socket disconnect')
     if (this.socket) {
+      this.socket.removeAllListeners()
       this.socket.disconnect()
       this.socket = null
     }
     this.idents = {}
+    this.pendingReceiveKeys.clear()
     this.keyobject = { exptime: Date.now() / 1000 + 10 } // we have 10 seconds for a new key
     this.keymaster = false
+    this.keymasterQueryTime = undefined
+    this.av?.postMessage({ task: 'keyreset' })
+    workerSelf.postMessage({ task: 'keyreset' })
   }
 
   private servererrorhandler(

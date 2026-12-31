@@ -363,7 +363,7 @@ class QRScan extends Component<QRScanProps, QRScanState> {
       return
     }
     this.setState({ qron: true }, () => {
-      if (!this.videoele.current) {
+      if (!this.videoele.current || this.qrscan) {
         return
       }
       this.qrscan = new QrScanner(

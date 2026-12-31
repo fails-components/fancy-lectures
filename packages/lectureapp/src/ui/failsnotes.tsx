@@ -105,6 +105,7 @@ export interface FailsNotesState extends FailsBasisState {
   notesmode: boolean
   notesmodeEDiaShown?: boolean
   chattext: string
+  sendingChat?: boolean
   videoquestion: boolean
   presActivity: FailsNotesPresActivity
   unlockPresActivity?: FailsNotesPresActivity
@@ -260,7 +261,10 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
         if (text === 'Encrypted' && encData && iv && keyindex !== undefined) {
           isEncrypted = true
           const decoder = new TextDecoder()
-          const key = await this.keystore.getKey(keyindex)
+          const key = await this.keystore.getKey(
+            keyindex,
+            FailsBasis.CHAT_KEY_TIMEOUT_MS
+          )
           const decdata = await globalThis.crypto.subtle.decrypt(
             {
               name: 'AES-GCM',
@@ -410,11 +414,22 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
   }
 
   private sendChatMessage(): void {
+    if (this.state.sendingChat) return
     const chattext = this.state.chattext
     const videoquestion = this.state.videoquestion ? true : undefined
-    this.sendChatMessageInt({ chattext, videoquestion })
-    this.setState({ chattext: '' })
+    this.setState({ sendingChat: true })
     this.chatop?.hide()
+    void this.sendChatMessageInt({ chattext, videoquestion })
+      .then((sent) => {
+        if (sent) {
+          this.setState((state) =>
+            state.chattext === chattext ? { chattext: '' } : null
+          )
+        }
+      })
+      .finally(() => {
+        this.setState({ sendingChat: false })
+      })
   }
 
   private onVoteSel(e: CheckboxChangeEvent): void {
@@ -766,6 +781,7 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
                         ? 'p-button-raised p-button-rounded p-m-2'
                         : 'p-button-raised p-button-rounded p-m-2 hiddenElement'
                     }
+                    disabled={Boolean(this.state.sendingChat)}
                     onClick={this.sendChatMessage}
                   />
                 </div>

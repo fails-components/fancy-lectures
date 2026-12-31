@@ -29,24 +29,72 @@ export interface KeyInfo {
   exptime: number
 }
 
+const KEY_EXPIRY_GRACE_SECONDS = 120
+
 export class KeyStore {
   private static instance: KeyStore | null = null
   private keys: Map<number, KeyInfo>
   private keysprom: Map<number, PromiseWithResolvers<KeyInfo>>
   private curkeyid: Promise<number>
-  private curkeyidres?: (value: number) => void
+  private curkeyidDeferred?: PromiseWithResolvers<number>
 
   constructor() {
     this.keys = new Map()
     this.keysprom = new Map()
-    const { promise, resolve } = Promise.withResolvers<number>()
-    this.curkeyid = promise
-    this.curkeyidres = resolve
+    const deferred = Promise.withResolvers<number>()
+    deferred.promise.catch(() => {})
+    this.curkeyid = deferred.promise
+    this.curkeyidDeferred = deferred
   }
 
   static getKeyStore(): KeyStore {
     if (!KeyStore.instance) KeyStore.instance = new KeyStore()
     return KeyStore.instance
+  }
+
+  private withTimeout<Value>(
+    promise: Promise<Value>,
+    timeoutMs: number | undefined,
+    message: string
+  ): Promise<Value> {
+    if (timeoutMs === undefined || timeoutMs <= 0) {
+      return promise
+    }
+    const {
+      promise: timedPromise,
+      resolve,
+      reject
+    } = Promise.withResolvers<Value>()
+    const timer = setTimeout(() => {
+      reject(new Error(message))
+    }, timeoutMs)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (err) => {
+        clearTimeout(timer)
+        reject(err)
+      }
+    )
+    return timedPromise
+  }
+
+  reset(): void {
+    this.keys.clear()
+    for (const [wkeyid, pending] of this.keysprom) {
+      this.keysprom.delete(wkeyid)
+      pending.reject(new Error('KeyStore reset'))
+    }
+    if (this.curkeyidDeferred) {
+      this.curkeyidDeferred.reject(new Error('KeyStore reset'))
+      delete this.curkeyidDeferred
+    }
+    const deferred = Promise.withResolvers<number>()
+    deferred.promise.catch(() => {})
+    this.curkeyid = deferred.promise
+    this.curkeyidDeferred = deferred
   }
 
   incomingKey(keyobj: IncomingKeyObject): void {
@@ -64,6 +112,7 @@ export class KeyStore {
     }
     // now we reject pending promises for other keyids
     for (const [wkeyid, otherPending] of this.keysprom) {
+      this.keysprom.delete(wkeyid)
       otherPending.reject(
         new Error(
           'Decryption key not arrived. Other key arrived instead key ' +
@@ -72,35 +121,50 @@ export class KeyStore {
             keyid
         )
       ) // should prevent blocking decrypter
-      this.keysprom.delete(wkeyid)
     }
-    if (this.curkeyidres) {
-      this.curkeyidres(keyid)
-      delete this.curkeyidres
+    if (this.curkeyidDeferred) {
+      this.curkeyidDeferred.resolve(keyid)
+      delete this.curkeyidDeferred
     }
     this.curkeyid = Promise.resolve(keyid)
 
     const now = Date.now() / 1000
-    // we also purge expired keys
+    if (keyobj.exptime < now) {
+      console.warn(
+        `Received encryption key ${keyid} is already expired according to local clock (exptime=${keyobj.exptime}, now=${now}). Please check system time synchronization.`
+      )
+    }
+    // purge expired keys after grace period, never deleting the just-inserted key
     for (const [kid, val] of this.keys) {
-      if (val.exptime < now) this.keys.delete(kid)
-    }
-  }
-
-  getCurKeyId(): Promise<number> {
-    return this.curkeyid
-  }
-
-  async getKey(keynum: number): Promise<KeyInfo> {
-    let keyinfo = this.keys.get(keynum)
-    if (!keyinfo) {
-      let keyprom = this.keysprom.get(keynum)
-      if (!keyprom) {
-        keyprom = Promise.withResolvers<KeyInfo>()
-        this.keysprom.set(keynum, keyprom)
+      if (kid !== keyid && val.exptime + KEY_EXPIRY_GRACE_SECONDS < now) {
+        this.keys.delete(kid)
       }
-      keyinfo = await keyprom.promise
     }
-    return keyinfo
+  }
+
+  getCurKeyId(timeoutMs?: number): Promise<number> {
+    return this.withTimeout(
+      this.curkeyid,
+      timeoutMs,
+      'Timed out waiting for encryption key'
+    )
+  }
+
+  async getKey(keynum: number, timeoutMs?: number): Promise<KeyInfo> {
+    const keyid = keynum & 0xff
+    const keyinfo = this.keys.get(keyid)
+    if (keyinfo) {
+      return keyinfo
+    }
+    let keyprom = this.keysprom.get(keyid)
+    if (!keyprom) {
+      keyprom = Promise.withResolvers<KeyInfo>()
+      this.keysprom.set(keyid, keyprom)
+    }
+    return this.withTimeout(
+      keyprom.promise,
+      timeoutMs,
+      `Timed out waiting for encryption key ${keyid}`
+    )
   }
 }

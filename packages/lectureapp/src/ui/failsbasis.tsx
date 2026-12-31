@@ -622,20 +622,27 @@ export class FailsBasis<
     })
   }
 
+  protected static readonly CHAT_KEY_TIMEOUT_MS = 10_000
+
   protected sendChatMessageInt({
     chattext,
     videoquestion,
     resendSender,
     showSendername
-  }: SendChatMessageOptions): void {
+  }: SendChatMessageOptions): Promise<boolean> {
     const encoder = new TextEncoder()
-    const afunc = async () => {
+    const afunc = async (): Promise<boolean> => {
       console.log('Send chat message', chattext, videoquestion)
       const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
       console.log('Send chat message 1')
-      const keyindex = await this.keystore.getCurKeyId()
+      const keyindex = await this.keystore.getCurKeyId(
+        FailsBasis.CHAT_KEY_TIMEOUT_MS
+      )
       console.log('Send chat message 2')
-      const key = await this.keystore.getKey(keyindex)
+      const key = await this.keystore.getKey(
+        keyindex,
+        FailsBasis.CHAT_KEY_TIMEOUT_MS
+      )
       console.log('Send chat message 3')
       const message = resendSender ? resendSender + ':\n' + chattext : chattext
       const encData = await globalThis.crypto.subtle.encrypt(
@@ -656,8 +663,9 @@ export class FailsBasis<
         resend: !!resendSender,
         showSendername
       })
+      return true
     }
-    afunc().catch((error) => {
+    return afunc().catch((error) => {
       console.error('Problem in sendChatMessageInt', error)
       const detail = error instanceof Error ? error.message : String(error)
       this.servererrorhandler(
@@ -665,6 +673,7 @@ export class FailsBasis<
         'Failed to send chat message: ' + detail,
         null
       )
+      return false
     })
   }
 

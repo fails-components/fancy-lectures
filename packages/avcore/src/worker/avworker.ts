@@ -31,6 +31,9 @@ export type AVNetworkControlMessage =
       keyobject: IncomingKeyObject
     }
   | {
+      task: 'keyreset'
+    }
+  | {
       task: 'transportinfo'
       error: unknown
       data?: undefined
@@ -225,6 +228,8 @@ export class AVWorker {
     if (message.data.task === 'keychange') {
       const keyobj = message.data.keyobject
       KeyStore.getKeyStore().incomingKey(keyobj)
+    } else if (message.data.task === 'keyreset') {
+      KeyStore.getKeyStore().reset()
     } else if (message.data.task === 'transportinfo') {
       if (message.data.error || !message.data.data) {
         if (this.transportInfoDeferred) {

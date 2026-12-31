@@ -119,7 +119,7 @@ export interface ToolBoxProps extends ToolHandlingProps {
     event: React.MouseEvent<HTMLButtonElement>
   ) => void | Promise<void>
   startUpAVBroadcast?: () => void
-  sendChatMessage: (options: { chattext: string }) => void
+  sendChatMessage: (options: { chattext: string }) => void | Promise<boolean>
   experimental?: boolean
   dataProcessingAgreementURL?: string
   dataProcessingAgreementLabel?: string
@@ -132,6 +132,7 @@ export interface ToolBoxState extends ToolHandlingState {
   tbkey: string
   scrollmodeactiv: boolean
   chattext: string
+  sendingChat?: boolean
 }
 
 export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
@@ -381,10 +382,26 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
   }
 
   private sendChatMessage(): void {
+    if (this.state.sendingChat) return
     const chattext = this.state.chattext
-    this.props.sendChatMessage({ chattext })
-    this.setState({ chattext: '' })
     this.chatop?.hide()
+    const result = this.props.sendChatMessage({ chattext })
+    if (result && typeof result.then === 'function') {
+      this.setState({ sendingChat: true })
+      void result
+        .then((sent) => {
+          if (sent) {
+            this.setState((state) =>
+              state.chattext === chattext ? { chattext: '' } : null
+            )
+          }
+        })
+        .finally(() => {
+          this.setState({ sendingChat: false })
+        })
+    } else {
+      this.setState({ chattext: '' })
+    }
   }
 
   public render(): React.JSX.Element {
@@ -1228,6 +1245,7 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
                         ? 'p-button-raised p-button-rounded p-m-2'
                         : 'p-button-raised p-button-rounded p-m-2 hiddenElement'
                     }
+                    disabled={Boolean(this.state.sendingChat)}
                     onClick={this.sendChatMessage}
                     tooltip='Send chat message to notes'
                   />

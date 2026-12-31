@@ -120,6 +120,7 @@ export type SocketWorkerOutgoingMessage =
       masterdigest: string | null
     }
   | { task: 'keychange'; keyobject: IncomingKeyObject }
+  | { task: 'keyreset' }
 
 export type BlackboardToSocketMessage =
   | { command: 'drawcommand'; data: NetCommands }

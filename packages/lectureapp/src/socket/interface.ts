@@ -267,6 +267,9 @@ export class SocketInterface {
         KeyStore.getKeyStore().incomingKey(keyobj)
         break
       }
+      case 'keyreset':
+        KeyStore.getKeyStore().reset()
+        break
       default:
         console.log('unhandled onMessage', event)
         break
