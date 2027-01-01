@@ -22,14 +22,14 @@ export interface DbMeterProps {
   microphone?: AVMicrophoneStream | null
 }
 
-export interface DbMeterState {
-  db: number
-}
+export type DbMeterState = Record<string, never>
 
 export class DbMeter extends Component<DbMeterProps, DbMeterState> {
+  private readonly barRef = React.createRef<HTMLDivElement>()
+  private lastRatio = 0
+
   constructor(props: DbMeterProps) {
     super(props)
-    this.state = { db: -100 }
     this.dbUpdate = this.dbUpdate.bind(this)
   }
 
@@ -49,15 +49,17 @@ export class DbMeter extends Component<DbMeterProps, DbMeterState> {
   }
 
   private dbUpdate(db: number): void {
-    if (this.state.db !== db) this.setState({ db })
+    const rawRatio = Math.max(Math.min((db - -70) / 40, 1), 0)
+    const ratio = Math.round(rawRatio * 1000) / 1000
+    if (ratio === this.lastRatio) return
+    this.lastRatio = ratio
+    const bar = this.barRef.current
+    if (bar) {
+      bar.style.transform = `scaleY(${ratio})`
+    }
   }
 
   render(): React.ReactElement {
-    const heightPercent = Math.max(
-      Math.min(((this.state.db - -70) / 40) * 100, 100),
-      0
-    )
-    const height = heightPercent + '%'
     return (
       <div
         style={{
@@ -69,13 +71,17 @@ export class DbMeter extends Component<DbMeterProps, DbMeterState> {
         }}
       >
         <div
+          ref={this.barRef}
           style={{
             width: '100%',
-            height,
+            height: '100%',
             background: 'green',
             position: 'absolute',
             left: 0,
-            bottom: 0
+            bottom: 0,
+            transformOrigin: 'bottom',
+            willChange: 'transform',
+            transform: `scaleY(${this.lastRatio})`
           }}
         ></div>
       </div>

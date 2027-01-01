@@ -1866,12 +1866,16 @@ export class AVVideoOutputProcessor extends AVOutputProcessor<
     ) {
       const offscreen = this.outputrender.offscreen
       const ctx = this.outputrender.ctx
-      if (
-        offscreen.width / offscreen.height !==
-        frame.displayWidth / frame.displayHeight
-      ) {
-        offscreen.height =
-          (offscreen.width * frame.displayHeight) / frame.displayWidth
+      if (frame.displayWidth > 0 && frame.displayHeight > 0) {
+        const targetHeight = Math.max(
+          1,
+          Math.round(
+            (offscreen.width * frame.displayHeight) / frame.displayWidth
+          )
+        )
+        if (offscreen.height !== targetHeight) {
+          offscreen.height = targetHeight
+        }
       }
       /* console.log(
         'frame',

@@ -1046,8 +1046,12 @@ export class BlackboardNotepad
           if (typeof event.nativeEvent.getCoalescedEvents === 'function') {
             // are coalesced events supported, yes now process them all
             const coalevents = event.nativeEvent.getCoalescedEvents()
-            coalevents.forEach(this.processEvent)
-            this.pointerdraw[event.pointerId] += coalevents.length
+            if (coalevents.length > 0) {
+              coalevents.forEach(this.processEvent)
+              this.pointerdraw[event.pointerId] += coalevents.length
+            } else {
+              this.processEvent(event)
+            }
           } else {
             this.processEvent(event)
           }
@@ -1966,6 +1970,7 @@ export class BlackboardNotepad
         onPointerMove={this.pointermove}
         onPointerUp={this.pointerup}
         onPointerLeave={this.pointerup}
+        onPointerCancel={this.pointerup}
         onWheel={this.wheel}
       >
         {this.state.addformpictmode === 4 && (

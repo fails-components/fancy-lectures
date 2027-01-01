@@ -274,7 +274,8 @@ export class Blackboard
   private ipynbs: Record<string, BlackboardIpynbInfo>
   private lastrenderprops: { bbwidth?: number; backcolor?: string }
   private lastrpd: number
-  private updateObjectsId: number | undefined
+  private rafId: number | null = null
+  private lastRafUpdate = 0
   private finishMagicTimer: number | undefined
   private isdirty: boolean
   private objdirty: boolean
@@ -336,9 +337,7 @@ export class Blackboard
     this.renderObjectsWithoutCache = this.renderObjectsWithoutCache.bind(this)
     this.renderFilter = this.renderFilter.bind(this)
     console.log('Blackboard start up completed!')
-    this.updateObjects = this.updateObjects.bind(this)
     this.changeMagic = this.changeMagic.bind(this)
-    this.updateObjectsId = window.setInterval(this.updateObjects, 40)
     this.isdirty = false
     this.objdirty = false
     this.isdirtyapp = false
@@ -367,6 +366,13 @@ export class Blackboard
       if (deletepos && this.currentSetDeletePos)
         this.currentSetDeletePos(deletepos)
     }
+  }
+
+  private rafTick = (now: number): void => {
+    this.rafId = window.requestAnimationFrame(this.rafTick)
+    if (now - this.lastRafUpdate < 40) return
+    this.lastRafUpdate = now
+    this.updateObjects()
   }
 
   private updateObjects(): void {
@@ -460,6 +466,7 @@ export class Blackboard
     if (this.props.bbchannel) {
       this.props.bbchannel.onmessage = this.handleBBChannel
     }
+    this.rafId = window.requestAnimationFrame(this.rafTick)
   }
 
   public componentDidUpdate(
@@ -487,9 +494,9 @@ export class Blackboard
   }
 
   public componentWillUnmount(): void {
-    if (this.updateObjectsId !== undefined) {
-      window.clearInterval(this.updateObjectsId)
-      this.updateObjectsId = undefined
+    if (this.rafId !== null) {
+      window.cancelAnimationFrame(this.rafId)
+      this.rafId = null
     }
     if (this.finishMagicTimer !== undefined) {
       window.clearTimeout(this.finishMagicTimer)

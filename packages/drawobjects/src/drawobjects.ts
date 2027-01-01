@@ -1422,7 +1422,7 @@ export class DrawObjectGlyph extends DrawObject {
         const thresholdSq = threshold * threshold
 
         if (distSq > thresholdSq) {
-          nextLength += 2 // Adds two completely new intermediate points
+          nextLength += i === numSegments - 1 ? 3 : 2 // Adds Q and R, plus terminal point B on the last segment
           splitFlags[i] = 1
         } else {
           nextLength += 1 // Adds exactly one point (carrying the segment forward)
@@ -1467,6 +1467,14 @@ export class DrawObjectGlyph extends DrawObject {
           nextPstore[2 * writeIdx + 1] = ay * 0.25 + by * 0.75
           nextWstore[writeIdx] = aw * 0.25 + bw * 0.75
           writeIdx++
+
+          if (i === numSegments - 1) {
+            // Preserve the final terminal point B when the last segment is split
+            nextPstore[2 * writeIdx] = bx
+            nextPstore[2 * writeIdx + 1] = by
+            nextWstore[writeIdx] = bw
+            writeIdx++
+          }
         } else {
           // If we don't split, we cleanly push point B forward to close out the segment.
           // This automatically captures the final terminal point naturally when i === numSegments - 1.
@@ -1510,8 +1518,10 @@ export class DrawObjectGlyph extends DrawObject {
       tstore[2 * i + 1] = (dstore[2 * (i - 1) + 1] + dstore[2 * i + 1]) * 0.5
     }
     // last segment
-    tstore[2 * (plength - 1)] = dstore[2 * (plength - 1)]
-    tstore[2 * (plength - 1) + 1] = dstore[2 * (plength - 1) + 1]
+    if (plength >= 2) {
+      tstore[2 * (plength - 1)] = dstore[2 * (plength - 2)]
+      tstore[2 * (plength - 1) + 1] = dstore[2 * (plength - 2) + 1]
+    }
 
     // calculate normal offsets
     const nstore = new Float64Array(plength * 2)
