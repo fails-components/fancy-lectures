@@ -37,9 +37,8 @@ import {
 /* eslint-enable import/extensions */
 import App from './app.tsx'
 
-function renderApp(): void {
-  const container = document.getElementById('root')
-  if (!container) return
+const container = document.getElementById('root')
+if (container) {
   createRoot(container).render(
     <React.StrictMode>
       <MantineProvider
@@ -63,21 +62,4 @@ function renderApp(): void {
       </MantineProvider>
     </React.StrictMode>
   )
-}
-
-if (
-  import.meta.env.DEV &&
-  new URLSearchParams(window.location.search).has('mock')
-) {
-  import('./dev/mockapp.ts')
-    .then(({ installAppMocks }) => {
-      installAppMocks()
-      renderApp()
-    })
-    .catch((err) => {
-      console.error('Failed to load dev mocks:', err)
-      renderApp()
-    })
-} else {
-  renderApp()
 }
