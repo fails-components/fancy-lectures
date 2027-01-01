@@ -13,6 +13,7 @@ import {
   failsCssVariablesResolver,
   failsTheme
 } from '@fails-components/uicommon'
+import App from './app.tsx'
 
 const rootEl = document.getElementById('root')
 

@@ -19,7 +19,7 @@ This feature ensures students can participate in a lecture regardless of their p
 | :--- | :--- | :--- |
 | **Video broadcasting** | Camera button | Activates video transmission, the pop-up allows to select the video input device. Background removal is available, the background is replaced either by a single color or blurred. |
 |  **Video reception** | Monitor botton |  Use the monitor button to view the transmitted video. |
-| **Audio broadcasting** | Microphone Icon | Transmits your voice. Check the left-hand side of the monitor for a live audio level gauge. The pop-up allows to select the video input device. |
+| **Audio broadcasting** | Microphone Icon | Transmits your voice. Check the left-hand side of the monitor for a live audio level gauge. The pop-up allows to select the audio input device. |
 | **Speaker Output** | Speaker Icon  | Allows you to hear remote participants or students from other rooms/devices. The pop-up allows to select the audio output device.  |
 
 ## 🖥️ Screen Sharing External Sources

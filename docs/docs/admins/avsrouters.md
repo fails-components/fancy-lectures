@@ -12,7 +12,7 @@ A typical VM configuration is a minimum of 1 core and 1 GB. As the service is ru
 
 ## ⚙️ Installation Process Flow (Cloud-Init)
 
-The installation relies on a Cloud-Init script (`clouduserdata.yaml`) template. The template can be found at `deploy/avsrouter/clouduserdata.yaml` in the main repository (`https://github.com/fails-components/fancy-lecture`).  When uploaded to a cloud platform (like AWS or GCP) after editing the variables in the script, this script runs automatically upon VM launch, performing the following sequence:
+The installation relies on a Cloud-Init script (`clouduserdata.yaml`) template. The template can be found at `deploy/avsrouter/clouduserdata.yaml` in the main repository (`https://github.com/fails-components/fancy-lectures`).  When uploaded to a cloud platform (like AWS or GCP) after editing the variables in the script, this script runs automatically upon VM launch, performing the following sequence:
 
 1.  **System Preparation:** Installs necessary packages like Docker and utilities (`apt-get update`, `docker-compose-plugin`).
 2.  **File Transfer & Startup:** Downloads the configuration and service files and uses `docker compose up -d` to start the AVS Router service immediately after installation, ensuring immediate operational status.

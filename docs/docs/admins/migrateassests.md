@@ -3,7 +3,7 @@ sidebar_position: 3
 ---
 # 📂 Asset Migration and Synchronization Tool (`migrate-assets`)
 
-The node script `migrateassets`(to be found in the `deplay/migrateassets`in the `fancy-lectures`repo) provides a dedicated utility for managing the movement of user assets—including pictures, Jupyter notebooks, and PDFs—between various storage locations. It is essential for migrating an entire installation from local file storage to cloud object storage (or vice versa), as well as performing controlled backups.
+The node script `migrateassets`(to be found in the `deploy/migrateassets`in the `fancy-lectures`repo) provides a dedicated utility for managing the movement of user assets—including pictures, Jupyter notebooks, and PDFs—between various storage locations. It is essential for migrating an entire installation from local file storage to cloud object storage (or vice versa), as well as performing controlled backups.
 
 ## 🛠️ Setup Instructions (`.env` File)
 
@@ -40,7 +40,7 @@ If using AWS S3 (or compatible services), uncomment and fill these variables:
 
 ## 🚀 Running the Migration Commands
 
-The script offers four distinct modes of operation, each designed for a specific administrative task. **Be warned:** Several commands include deletion flags and should be used with caution to prevent data loss.
+The script offers five distinct modes of operation, each designed for a specific administrative task. **Be warned:** Several commands include deletion flags and should be used with caution to prevent data loss.
 
 | Command | Purpose | Description & Data Flow |
 | :--- | :--- | :--- |

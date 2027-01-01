@@ -17,7 +17,7 @@ Before beginning the installation, the administrator must have:
 1.  **Clone the Repository:** Use Git to clone the full repository:
     ```bash
     git clone https://github.com/fails-components/fancy-lectures.git
-    cd fails-components/fancy-lectures
+    cd fancy-lectures
     ```
 
 2.  **Locate Deployment Files:** All core deployment files for Helm are contained within the `deploy/helmchart` subdirectory of the main repository. This directory holds all necessary manifests and configuration templates:
@@ -90,7 +90,7 @@ This section outlines all high-security credentials that must be defined as nati
 *   `s3_sk_key`: **Required.** The secret access key used for AWS S3 compatible storage.
 *   `redis_pass`: The dedicated password protecting the Redis instance, ensuring that session data cannot be read or modified without authorization.
 *   `mongo_password`: The password for the dedicated `fails` user within MongoDB. This credential secures the core database and asset metadata.
-*   `avs_regions`: A highly formatted string containing credentials necessary to authenticate against regional AVS routers. It groups routers by network region, allowing users to connect to the nearest available router (details on format are covered in the `AVS Router Regions` section).
+*   `avs_regions`: A highly formatted string containing credentials necessary to authenticate against regional AVS routers. It groups routers by network region, allowing users to connect to the nearest available router (details on format are covered in the `AVS Router Regions (REGIONS)` section of the [Docker Compose guide](./dockercompose.md)).
 
 ### 🖥️ Operational Configuration (`values.yaml`)
 
@@ -187,7 +187,7 @@ These JSON configuration blocks allow administrators to customize messages links
 
     **Functionality:** By whitelisting allowed sites, administrators limit the scope of connectivity for the student notebooks and ensure that traffic can only flow to approved educational domains (e.g., external academic repositories).
 
-    **Required Format:** The value must be a valid JSON string containing an array under the key `"allowedSites"`. **Crucially, because this is stored in a `.env` file and needs to be parsed by the shell, all internal double quotes (`"`) must be correctly escaped using backslashes (`\"`).**
+    **Required Format:** The value must be a valid JSON string containing an array under the key `"allowedSites"`. **Crucially, because this is passed as a string in `values.yaml`, all internal double quotes (`"`) must be correctly escaped using backslashes (`\"`).**
 
     ---
     ***Structure Breakdown:***
@@ -312,7 +312,7 @@ The `AVS Dispatcher` is responsible for collecting information from your externa
 It relies on referencing secrets stored within Kubernetes Secrets:
 
 *   `avsdispatcher:secretName`: Specifies which central Kubernetes Secret object (`fails-secrets`) holds the required connection keys and regional credentials.
-*   `avsdispatcher:secretKeyRegion`: Points to a specific key *within* that secret object. This variable is used by the dispatcher service to access the specialized `regions credential block, allowing it to authenticate against multiple predefined physical locations (regions) across the network.
+*   `avsdispatcher:secretKeyRegion`: Points to a specific key *within* that secret object. This variable is used by the dispatcher service to access the specialized `regions` credential block, allowing it to authenticate against multiple predefined physical locations (regions) across the network.
 
 ### ⚙️ Service Deployment and Scaling Parameters (Helm Values)
 

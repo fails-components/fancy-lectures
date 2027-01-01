@@ -10,7 +10,7 @@ Welcome to the administrative guide for deploying FAILS using Docker Compose. Th
 1.  **Clone the Repository:** Use Git to clone the full repository:
     ```bash
     git clone https://github.com/fails-components/fancy-lectures.git
-    cd fails-components/fancy-lectures
+    cd fancy-lectures
     ```
 
 2.  **Locate Deployment Files:** All core deployment files are located within the `deploy/docker-compose` subdirectory of the main repository.
@@ -141,9 +141,9 @@ These variables configure communication with external systems like educational m
     ---
     ***Detailed Field Breakdown:***
     1.  **`[Region Name]`**: A descriptive name for the group of routers (e.g., `main_campus`, `remote_office`).
-    2.  **`[HMAC Key]`**: A shared secret key used by all devices in this region to authenticate and communicate with FAILS.
+    2.  **`[HMAC Key]`**: A base64-encoded shared secret key used by all devices in this region to authenticate and communicate with FAILS.
     3.  **`[IP Filter/CIDR Range]`**: An optional, comma-separated list of IP address ranges (in CIDR format) that the routers belong to or operate within (e.g., `172.18.0.0/24`). This is used for network filtering and validation.
-    4.  **`[Geographical Coordinates]`**: An optional, semicolon-separated list of physical locations (`Point;Point...`). Each point must be a comma-separated pair of latitude and longitude coordinates (e.g., `lat1,lon1;lat2,lon2`).
+    4.  **`[Geographical Coordinates]`**: An optional, semicolon-separated list of physical locations (`Point;Point...`). Each point must be a comma-separated pair of longitude and latitude coordinates in GeoJSON order (e.g., `lon1,lat1;lon2,lat2`).
 
     ---
     ***Guidance on Empty Fields:*** The structure requires four fields separated by pipes (`|`). If any field is optional (like the IP Filter or Coordinates), simply leave that corresponding slot **empty** in your string, but ensure you keep the pipe separators intact. This maintains the correct reading order for all data types.
@@ -199,15 +199,13 @@ These variables manage email notifications, primarily for reporting AV System Ro
     `FAILS_ADMIN_EMAIL_SENDER_ADDRESS`: The email address that FAILS will use as the sender (e.g., `no-reply@your-fails-server.com`).
     `FAILS_ADMIN_EMAIL_ACCOUNT_NAME`: The login username for the SMTP account (e.g., `account@yoursmtpserver.com`).
     `FAILS_ADMIN_EMAIL_ACCOUNT_PASSWORD`: The password for the dedicated SMTP user account.
-    `FAILS_ADMIN_EMAILS_ROOT_ADDRESSES`: A comma-separated list of recipient root addresses (`lazyroot@admins.com,sleepyroot@admins.com`) that should receive the alerts.
+    `FAILS_ADMIN_EMAIL_ROOT_ADDRESSES`: A comma-separated list of recipient root addresses (`lazyroot@admins.com,sleepyroot@admins.com`) that should receive the alerts.
 
 ### 📶 Network and System Ports
 *   `FAILS_COOKIE_KEY`: A strong, unique secret key used for generating sticky session cookies in load balancing scenarios.
 *   `CERT_FILE`: The absolute path to your TLS/SSL certificate file (`cert.pem`).
 *   `FAILS_LMS_COURSE_WHITELIST`: (Optional) A space-separated list of LMS course IDs that are permitted to connect during a limited beta test.
 *   `FAILS_HTTP_PORT`/`FAILS_HTTPS_PORT`: The HTTP/HTTPS ports the application should listen on, overriding the default 80/443.
-
-FALSCH FALSCH REGIONS IS MISSING
 
 ### Deployment Commands
 
