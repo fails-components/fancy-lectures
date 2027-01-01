@@ -36,7 +36,7 @@
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "tinycolor2": "^1.4.2",
-    "ua-parser-js": "^1.0.33"
+    "ua-parser-js": "^1.0.42"
   },
   "devDependencies": {
     "@types/pica": "^9.0.5",
