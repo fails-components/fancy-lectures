@@ -18,8 +18,7 @@
 */
 import { faBars } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
+import { IconInfoCircle, IconWindowMaximize } from '@tabler/icons-react'
 import React from 'react'
 import {
   fiFailsLogo,
@@ -33,6 +32,7 @@ import {
   fiWristMiddleLeft,
   fiWristBottomLeft
 } from '../icons/icons.tsx'
+import { FailsIconButton } from './failsiconbutton.tsx'
 
 export type WristPosition = 0 | 1 | 2 | 3 | 4 | 5
 
@@ -76,47 +76,70 @@ export class ShortcutsMessage extends React.Component<
 
   render(): React.ReactElement {
     return (
-      <React.Fragment>
-        <span className='p-toast-message-icon pi pi-info-circle'></span>
-        <div className='p-toast-message-text'>
-          <h2>
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+        <IconInfoCircle
+          size={24}
+          stroke={1.5}
+          style={{ marginTop: '4px', flexShrink: 0 }}
+          aria-hidden='true'
+        />
+        <div style={{ flex: 1 }}>
+          <h2 style={{ margin: '0.25rem 0' }}>
             <div className='p-d-flex'>
               <div className='p-mr-2'>{fiFailsLogo} </div>
               <div className='p-mr-2'>Welcome!</div>
             </div>
           </h2>
-          <h3> Common initial tasks</h3>
+          <h3 style={{ margin: '0.5rem 0' }}> Common initial tasks</h3>
           <div className='p-grid p-align-center'>
             <div className='p-col-9'>Toggle fullscreen:</div>
             <div className='p-col-3'>
-              <Button
-                icon='pi pi-window-maximize'
+              <FailsIconButton
+                icon={
+                  <IconWindowMaximize
+                    size={18}
+                    stroke={1.5}
+                    aria-hidden='true'
+                  />
+                }
                 id='bt-fullscreen'
-                className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                className='p-m-1'
+                aria-label='Toggle fullscreen'
                 onClick={this.props.parent.toggleFullscreen}
-              ></Button>
+              />
             </div>
           </div>
           <div className='p-grid p-align-center'>
             <div className='p-col-9'>Open screen (for showing):</div>
             <div className='p-col-3'>
-              <Button
+              <FailsIconButton
                 icon={fiAddScreen}
                 id='bt-screen'
-                className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                className='p-m-1'
+                aria-label='Open screen'
                 onClick={this.props.parent.onOpenNewScreen}
-              ></Button>
+              />
             </div>
           </div>
           <div className='p-grid p-align-center'>
             <div className='p-col-9'>Open notepad (for writing):</div>
             <div className='p-col-3'>
-              <Button
+              <FailsIconButton
                 icon={fiAddNotepad}
                 id='bt-notepad'
-                className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                className='p-m-1'
+                aria-label='Open notepad'
                 onClick={this.props.parent.onOpenNewNotepad}
-              ></Button>
+              />
             </div>
           </div>
           {!(
@@ -128,84 +151,104 @@ export class ShortcutsMessage extends React.Component<
               <div className='p-grid p-align-center'>
                 <div className='p-col-9'>Start up Audio/Video broadcast:</div>
                 <div className='p-col-3'>
-                  <Button
+                  <FailsIconButton
                     icon={fiBroadcastStart}
                     id='bt-broadcast'
-                    className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                    color='failsPrimary'
+                    variant='outline'
+                    raised={false}
+                    className='p-m-1'
+                    aria-label='Start Audio/Video broadcast'
                     onClick={() => {
                       this.props.parent.startUpAVinterface()
                       this.setState({ avinterfaceStarted: true })
                     }}
-                  ></Button>
+                  />
                 </div>
               </div>
             )}
           <div className='p-grid p-align-center'>
             <div className='p-col-12'>Select your wrist position:</div>
-            <div className='p-col-2'>
-              <Button
+            <div
+              className='p-col-12'
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: '6px',
+                alignItems: 'center'
+              }}
+            >
+              <FailsIconButton
                 icon={fiWristBottomRight}
                 id='bt-wrist-0'
-                className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                aria-label='Wrist bottom right'
                 onClick={() => {
                   this.props.parent.selectWrist(0)
                 }}
-              ></Button>
-            </div>
-            <div className='p-col-2'>
-              <Button
+              />
+              <FailsIconButton
                 icon={fiWristMiddleRight}
                 id='bt-wrist-1'
-                className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                aria-label='Wrist middle right'
                 onClick={() => {
                   this.props.parent.selectWrist(1)
                 }}
-              ></Button>
-            </div>
-            <div className='p-col-2'>
-              <Button
+              />
+              <FailsIconButton
                 icon={fiWristTopRight}
                 id='bt-wrist-2'
-                className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                aria-label='Wrist top right'
                 onClick={() => {
                   this.props.parent.selectWrist(2)
                 }}
-              ></Button>
-            </div>
-            <div className='p-col-2'>
-              <Button
+              />
+              <FailsIconButton
                 icon={fiWristTopLeft}
                 id='bt-wrist-3'
-                className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                aria-label='Wrist top left'
                 onClick={() => {
                   this.props.parent.selectWrist(3)
                 }}
-              ></Button>
-            </div>
-            <div className='p-col-2'>
-              <Button
+              />
+              <FailsIconButton
                 icon={fiWristMiddleLeft}
                 id='bt-wrist-4'
-                className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                aria-label='Wrist middle left'
                 onClick={() => {
                   this.props.parent.selectWrist(4)
                 }}
-              ></Button>
-            </div>
-            <div className='p-col-2'>
-              <Button
+              />
+              <FailsIconButton
                 icon={fiWristBottomLeft}
                 id='bt-wrist-5'
-                className='p-button-primary p-button-outlined p-button-rounded p-m-2'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                aria-label='Wrist bottom left'
                 onClick={() => {
                   this.props.parent.selectWrist(5)
                 }}
-              ></Button>
+              />
             </div>
           </div>
           see <FontAwesomeIcon icon={faBars} /> for more.
         </div>
-      </React.Fragment>
+      </div>
     )
   }
 }

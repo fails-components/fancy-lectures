@@ -17,16 +17,12 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 import React, { Fragment } from 'react'
+import { CloseButton, Indicator, Popover, Textarea } from '@mantine/core'
+import { FailsAboutPopover } from '@fails-components/uicommon'
 import failsLogo from '../logo/logo2.svg'
-// eslint-disable-next-line import/extensions
-import { Badge } from 'primereact/badge'
 import failsLogoExp from '../logo/logo2exp.svg'
-// eslint-disable-next-line import/extensions
-import { Button, type ButtonProps } from 'primereact/button'
-// eslint-disable-next-line import/extensions
-import { OverlayPanel } from 'primereact/overlaypanel'
-// eslint-disable-next-line import/extensions
-import { ListBox } from 'primereact/listbox'
+import { FailsIconButton } from '../widgets/failsiconbutton.tsx'
+import { SelectableListBox } from '../widgets/selectablelistbox.tsx'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faEraser,
@@ -41,6 +37,12 @@ import {
   faUser,
   faUserGroup
 } from '@fortawesome/free-solid-svg-icons'
+import {
+  IconMessage,
+  IconQuestionMark,
+  IconSend,
+  IconWindowMaximize
+} from '@tabler/icons-react'
 import {
   fiLaserpointer,
   fiPoll,
@@ -78,9 +80,8 @@ import {
   type ToolHandlingProps,
   type ToolHandlingState
 } from './toolhandling.tsx'
-import { detectLatex, convertToLatex } from '../misc/latex.tsx'
 // eslint-disable-next-line import/extensions
-import { InputTextarea } from 'primereact/inputtextarea'
+import { detectLatex, convertToLatex } from '@fails-components/uicommon/latex'
 import type { InformIdentitiesPayload } from '../../socket/interface.ts'
 import type { ClientIdentitySummary } from '../../socket/protocol.ts'
 
@@ -121,6 +122,7 @@ export interface ToolBoxProps extends ToolHandlingProps {
   startUpAVBroadcast?: () => void
   sendChatMessage: (options: { chattext: string }) => void | Promise<boolean>
   experimental?: boolean
+  features?: string[]
   dataProcessingAgreementURL?: string
   dataProcessingAgreementLabel?: string
   imprintURL?: string
@@ -133,6 +135,9 @@ export interface ToolBoxState extends ToolHandlingState {
   scrollmodeactiv: boolean
   chattext: string
   sendingChat?: boolean
+  ossInfoOpen?: boolean
+  identInfoOpen?: boolean
+  chatOpOpen?: boolean
 }
 
 export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
@@ -142,9 +147,6 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
   private scrollid: number = 0
   private lastscrolltime: number = 0
   private mousescrolly: number = 0
-  private ossinfo: OverlayPanel | null = null
-  private identinfo: OverlayPanel | null = null
-  private chatop: OverlayPanel | null = null
 
   public constructor(props: ToolBoxProps) {
     super(props)
@@ -154,6 +156,9 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
     initialState.tbkey = 'tb0'
     initialState.scrollmodeactiv = false
     initialState.chattext = ''
+    initialState.identInfoOpen = false
+    initialState.chatOpOpen = false
+    initialState.ossInfoOpen = false
     this.setStateDefaults(initialState)
     this.state = initialState
 
@@ -287,9 +292,79 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
     })
   }
 
+  protected override hasOpenOverlay(): boolean {
+    return Boolean(
+      this.state.identInfoOpen ||
+      this.state.chatOpOpen ||
+      this.state.ossInfoOpen
+    )
+  }
+
+  private syncOverlayGuardian(): void {
+    if (this.hasOpenOverlay()) {
+      this.addRemoveSecondToolGuardian(false)
+    } else if (
+      this.state.selectedButtonid === 1 &&
+      this.state.secondtoolstep === 1
+    ) {
+      this.addRemoveSecondToolGuardian(true, this.lasttool)
+    }
+  }
+
+  private setOverlayOpen(
+    key: 'identInfoOpen' | 'chatOpOpen' | 'ossInfoOpen',
+    opened: boolean
+  ): void {
+    this.setState(
+      { [key]: opened } as Pick<
+        ToolBoxState,
+        'identInfoOpen' | 'chatOpOpen' | 'ossInfoOpen'
+      >,
+      () => {
+        this.syncOverlayGuardian()
+      }
+    )
+  }
+
+  private toggleOverlay(
+    key: 'identInfoOpen' | 'chatOpOpen' | 'ossInfoOpen'
+  ): void {
+    this.setState(
+      (state) =>
+        ({ [key]: !state[key] }) as Pick<
+          ToolBoxState,
+          'identInfoOpen' | 'chatOpOpen' | 'ossInfoOpen'
+        >,
+      () => {
+        this.syncOverlayGuardian()
+      }
+    )
+  }
+
+  private closeAllOverlays(): void {
+    if (this.hasOpenOverlay()) {
+      this.setState({
+        identInfoOpen: false,
+        chatOpOpen: false,
+        ossInfoOpen: false
+      })
+    }
+  }
+
+  protected override selectTool(buttonid: number): void {
+    this.closeAllOverlays()
+    super.selectTool(buttonid)
+  }
+
   private arrangeButtonPressed(): void {
+    this.addRemoveSecondToolGuardian(false)
     this.blackboard()?.arrangeButtonPressed()
-    this.setState({ activated: false })
+    this.setState({
+      activated: false,
+      identInfoOpen: false,
+      chatOpOpen: false,
+      ossInfoOpen: false
+    })
   }
 
   private pictButtonPressed(): void {
@@ -297,7 +372,12 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
     const blackboard = this.blackboard()
     if (blackboard) {
       blackboard.pictButtonPressed()
-      this.setState({ activated: false })
+      this.setState({
+        activated: false,
+        identInfoOpen: false,
+        chatOpOpen: false,
+        ossInfoOpen: false
+      })
     }
   }
 
@@ -312,13 +392,22 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
       activated: true,
       selectedButtonid: this.lasttool,
       secondtoolstep: 0,
-      thirdtoolstep: 0
+      thirdtoolstep: 0,
+      identInfoOpen: false,
+      chatOpOpen: false,
+      ossInfoOpen: false
     })
   }
 
   public deactivate(): void {
     console.log('deactivate toolbox')
-    this.setState({ activated: false })
+    this.addRemoveSecondToolGuardian(false)
+    this.setState({
+      activated: false,
+      identInfoOpen: false,
+      chatOpOpen: false,
+      ossInfoOpen: false
+    })
   }
 
   private scrollPointerdown(
@@ -384,7 +473,7 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
   private sendChatMessage(): void {
     if (this.state.sendingChat) return
     const chattext = this.state.chattext
-    this.chatop?.hide()
+    this.setOverlayOpen('chatOpOpen', false)
     const result = this.props.sendChatMessage({ chattext })
     if (result && typeof result.then === 'function') {
       this.setState({ sendingChat: true })
@@ -432,72 +521,64 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
         engine = 'WebKit'
       }
     }
-    const ttopts: NonNullable<ButtonProps['tooltipOptions']> = {
-      className: 'teal-tooltip',
-      position: 'top',
-      showDelay: 1000
-    }
-
-    if (!this.state.cantooltip) ttopts.disabled = true
-
-    const selbuttonclass = (cond: boolean | undefined): string =>
-      cond
-        ? 'p-button-primary p-button-raised p-button-rounded tbChild'
-        : 'p-button-secondary p-button-raised p-button-rounded tbChild'
-
-    const setclass =
-      'p-button-secondary p-button-raised p-button-rounded tbChild'
+    const tooltipDisabled = !this.state.cantooltip
+    const selcolor = (cond: boolean | undefined) =>
+      cond ? 'failsPrimary' : 'failsSecondary'
     let maintools: React.JSX.Element[] = []
 
     const endbutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faBars} />}
         tooltip='Options'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={1}
         onClick={() => this.selectTool(1)}
-        className={selbuttonclass(this.state.selectedButtonid === 1)}
+        color={selcolor(this.state.selectedButtonid === 1)}
+        className='tbChild'
       />
     )
 
     const pictbutton = (
-      <Button
+      <FailsIconButton
         icon={fiAddPictIcon}
         tooltip='Add picture'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={6}
         onClick={() => {
           this.pictButtonPressed()
         }}
-        className={selbuttonclass(this.state.selectedButtonid === 6)}
+        color={selcolor(this.state.selectedButtonid === 6)}
+        className='tbChild'
       />
     )
 
     const addformpictbutton = (
-      <Button
+      <FailsIconButton
         icon={fiFormPictSubMenuIcon}
         tooltip='Add form or picture'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={10}
         onClick={() => this.selectTool(10)}
-        className={selbuttonclass(this.state.selectedButtonid === 10)}
+        color={selcolor(this.state.selectedButtonid === 10)}
+        className='tbChild'
       />
     )
 
     const startactivitybutton = (
-      <Button
+      <FailsIconButton
         icon={fiStartActivityIcon}
         tooltip='Start activity'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={11}
         onClick={() => this.selectTool(11)}
-        className={selbuttonclass(this.state.selectedButtonid === 11)}
+        color={selcolor(this.state.selectedButtonid === 11)}
+        className='tbChild'
       />
     )
 
     //   onPointerLeave={this.scrollPointerup}
     const scrollbutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faUpdown} />}
         style={{
           touchAction: 'none'
@@ -509,88 +590,96 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
         onClick={() => {
           this.selectTool(2)
         }}
-        className={selbuttonclass(this.state.scrollmodeactiv)}
+        color={selcolor(this.state.scrollmodeactiv)}
+        className='tbChild'
       />
     )
 
     const laserbutton = (
-      <Button
+      <FailsIconButton
         icon={fiLaserpointer}
         tooltip='Laser pointer'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={7}
         onClick={() => this.selectTool(7)}
-        className={selbuttonclass(this.state.selectedButtonid === 7)}
+        color={selcolor(this.state.selectedButtonid === 7)}
+        className='tbChild'
       />
     )
 
     const magicbutton = (
-      <Button
+      <FailsIconButton
         icon={fiMagicwand}
         tooltip='Select magically'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={8}
         onClick={() => this.selectTool(8)}
-        className={selbuttonclass(this.state.selectedButtonid === 8)}
+        color={selcolor(this.state.selectedButtonid === 8)}
+        className='tbChild'
       />
     )
 
     const eraserbutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faEraser} />}
         tooltip='Erase'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={3}
         onClick={() => this.selectTool(3)}
-        className={selbuttonclass(this.state.selectedButtonid === 3)}
+        color={selcolor(this.state.selectedButtonid === 3)}
+        className='tbChild'
       />
     )
 
     const markerbutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faHighlighter} />}
         tooltip='Use marker'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={4}
         onClick={() => {
           this.selectTool(4)
         }}
-        className={selbuttonclass(this.state.selectedButtonid === 4)}
+        color={selcolor(this.state.selectedButtonid === 4)}
+        className='tbChild'
       />
     )
 
     const penbutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faPen} />}
         tooltip='Use pen, click twice for pen sizes'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={5}
         onClick={() => {
           this.selectTool(5)
         }}
-        className={selbuttonclass(this.state.selectedButtonid === 5)}
+        color={selcolor(this.state.selectedButtonid === 5)}
+        className='tbChild'
       />
     )
     const undobutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faUndoAlt} />}
         tooltip='Undo last command'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={9}
         onClick={this.undo}
-        className={setclass}
+        color='failsSecondary'
+        className='tbChild'
       />
     )
     const pollbutton = (
-      <Button
+      <FailsIconButton
         icon={fiPoll}
         tooltip='Start poll'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={2}
         onClick={() => {
           this.props.startpoll()
         }}
-        className={setclass}
+        color='failsSecondary'
+        className='tbChild'
       />
     )
 
@@ -636,60 +725,64 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
     let settingswheel3: React.JSX.Element[] = []
 
     const fsbutton = (
-      <Button
-        icon='pi pi-window-maximize'
+      <FailsIconButton
+        icon={<IconWindowMaximize size={18} stroke={1.5} aria-hidden='true' />}
         tooltip='Toggle fullscreen'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={1}
         onClick={(e) => {
           this.props.toggleFullscreen(e)
         }}
-        className={setclass}
+        color='failsSecondary'
+        className='tbChild'
       />
     )
 
     const mainstate = this.props.mainstate
 
     const backbwbutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faAdjust} />}
         tooltip='Toggle white background'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={2}
         onClick={() => {
           this.props.updateSizes({
             blackbackground: !mainstate.blackbackground
           })
         }}
-        className={selbuttonclass(mainstate.blackbackground)}
+        color={selcolor(mainstate.blackbackground)}
+        className='tbChild'
       />
     )
 
     const casttoscreenbutton = (
-      <Button
+      <FailsIconButton
         icon={mainstate.casttoscreens ? fiEyeOn : fiEyeOff}
         tooltip='Show/hide lecture to screen and students'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={3}
         onClick={() => {
           this.props.updateSizes({
             casttoscreens: !mainstate.casttoscreens
           })
         }}
-        className={selbuttonclass(mainstate.casttoscreens)}
+        color={selcolor(mainstate.casttoscreens)}
+        className='tbChild'
       />
     )
 
     const arrangebutton = (
-      <Button
+      <FailsIconButton
         icon={fiArrangeScreens}
         tooltip='Arrange notepads and screens'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={4}
         onClick={() => {
           this.arrangeButtonPressed()
         }}
-        className={setclass}
+        color='failsSecondary'
+        className='tbChild'
       />
     )
 
@@ -699,65 +792,251 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
     let avstartupbutton: React.JSX.Element | undefined
     if (this.props.startUpAVBroadcast)
       avstartupbutton = (
-        <Button
+        <FailsIconButton
           icon={fiBroadcastStart}
           tooltip='Startup audio/video broadcast'
-          tooltipOptions={ttopts}
+          tooltipDisabled={tooltipDisabled}
           key={17}
           onClick={() => {
             if (this.props.startUpAVBroadcast) this.props.startUpAVBroadcast()
           }}
-          className={setclass}
+          color='failsSecondary'
+          className='tbChild'
         />
       )
 
     const identbutton = (
-      <div className=' p-overlay-badge'>
-        <Button
-          icon={<FontAwesomeIcon icon={faUserGroup} />}
-          tooltip='Participants'
-          tooltipOptions={ttopts}
-          key={16}
-          onClick={(e) => {
-            if (this.identinfo) this.identinfo.toggle(e)
+      <Popover
+        opened={Boolean(this.state.identInfoOpen)}
+        onChange={(opened) => this.setOverlayOpen('identInfoOpen', opened)}
+        withinPortal
+        zIndex={500}
+        shadow='md'
+        withArrow
+        key={16}
+      >
+        <Popover.Target>
+          <span style={{ display: 'inline-flex' }}>
+            <Indicator
+              label={idents.length}
+              size={18}
+              color='failsPrimary'
+              offset={4}
+            >
+              <FailsIconButton
+                icon={<FontAwesomeIcon icon={faUserGroup} />}
+                tooltip='Participants'
+                tooltipDisabled={tooltipDisabled}
+                onClick={() => {
+                  this.toggleOverlay('identInfoOpen')
+                }}
+                color='failsSecondary'
+                className='tbChild'
+              />
+            </Indicator>
+          </span>
+        </Popover.Target>
+        <Popover.Dropdown
+          className='tbChild'
+          style={{
+            maxWidth: 'min(24rem, 90vw)',
+            maxHeight: '50vh',
+            overflowY: 'auto'
           }}
-          className={setclass}
-        ></Button>
-        <Badge value={idents.length}></Badge>
-      </div>
+        >
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center'
+            }}
+          >
+            <h4 style={{ margin: '0 0 8px 0' }}> Participants:</h4>
+            <CloseButton
+              size='sm'
+              onClick={() => this.setOverlayOpen('identInfoOpen', false)}
+            />
+          </div>
+          <SelectableListBox
+            readOnly
+            optionLabel='displayname'
+            options={idents}
+            style={{ maxHeight: '20vh' }}
+            itemTemplate={this.identTemplate}
+          />
+          {digest && (
+            <React.Fragment>
+              <h4> Masterkey:</h4>
+              <span
+                style={{
+                  fontFamily: 'monospace',
+                  fontVariantNumeric: 'slashed-zero',
+                  display: 'block',
+                  maxWidth: '36ch'
+                }}
+              >
+                {digest}
+              </span>
+              <br></br>
+              <br></br>
+              Compare these numbers to verify E2E encryption.
+            </React.Fragment>
+          )}
+        </Popover.Dropdown>
+      </Popover>
     )
 
     const chatbutton = (
-      <Button
-        icon='pi pi-comment'
-        onClick={(e) => this.chatop?.toggle(e)}
-        tooltip='Send comment to students'
-        tooltipOptions={ttopts}
-        className={setclass}
+      <Popover
+        opened={Boolean(this.state.chatOpOpen)}
+        onChange={(opened) => this.setOverlayOpen('chatOpOpen', opened)}
+        withinPortal
+        zIndex={500}
+        shadow='md'
+        withArrow
         key={18}
-        aria-haspopup
-        aria-controls='overlay_panel'
-      />
+      >
+        <Popover.Target>
+          <span style={{ display: 'inline-flex' }}>
+            <FailsIconButton
+              icon={<IconMessage size={18} stroke={1.5} aria-hidden='true' />}
+              onClick={() => this.toggleOverlay('chatOpOpen')}
+              tooltip='Send comment to students'
+              tooltipDisabled={tooltipDisabled}
+              color='failsSecondary'
+              className='tbChild'
+              aria-haspopup
+              aria-controls='overlay_panel'
+            />
+          </span>
+        </Popover.Target>
+        <Popover.Dropdown className='tbChild'>
+          <div className='p-grid p-align-end'>
+            <div className='p-col'>
+              {detectLatex(this.state.chattext) && (
+                <React.Fragment>
+                  <h4>Preview: </h4>
+                  {convertToLatex(this.state.chattext)}
+                  <br></br>
+                </React.Fragment>
+              )}
+              <h4>Message ($...$ for math):</h4>
+              <Textarea
+                minRows={5}
+                autosize
+                style={{ minWidth: '240px' }}
+                styles={{ input: { fontFamily: 'monospace' } }}
+                value={this.state.chattext}
+                onChange={(e) => this.setState({ chattext: e.target.value })}
+              />
+            </div>
+            <div className='p-col'>
+              <div className='p-d-flex p-flex-column p-jc-center'>
+                <div className='p-m-1' key='sendmessage'>
+                  <FailsIconButton
+                    icon={
+                      <IconSend size={18} stroke={1.5} aria-hidden='true' />
+                    }
+                    color='failsPrimary'
+                    className={
+                      this.state.chattext !== ''
+                        ? 'p-m-2'
+                        : 'p-m-2 hiddenElement'
+                    }
+                    disabled={Boolean(this.state.sendingChat)}
+                    onClick={this.sendChatMessage}
+                    tooltip='Send chat message to notes'
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </Popover.Dropdown>
+      </Popover>
     )
 
     const infobutton = (
-      <Button
-        icon={fiFailsLogo}
-        tooltip='Info about fails'
-        tooltipOptions={ttopts}
+      <FailsAboutPopover
         key={5}
-        onClick={(e) => {
-          if (this.ossinfo) this.ossinfo.toggle(e)
-        }}
-        className={setclass}
+        opened={Boolean(this.state.ossInfoOpen)}
+        onChange={(opened) => this.setOverlayOpen('ossInfoOpen', opened)}
+        withinPortal
+        zIndex={500}
+        withArrow
+        showCloseButton
+        onClose={() => this.setOverlayOpen('ossInfoOpen', false)}
+        dropdownClassName='tbChild'
+        logoSrc={this.props.experimental ? failsLogoExp : failsLogo}
+        appLabel='Lectureapp'
+        version={import.meta.env.REACT_APP_VERSION}
+        experimental={this.props.experimental}
+        ossUrl='/static/oss'
+        target={
+          <span style={{ display: 'inline-flex' }}>
+            <FailsIconButton
+              icon={fiFailsLogo}
+              tooltip='Info about fails'
+              tooltipDisabled={tooltipDisabled}
+              onClick={() => {
+                this.toggleOverlay('ossInfoOpen')
+              }}
+              color='failsSecondary'
+              className='tbChild'
+            />
+          </span>
+        }
+        browserInfo={
+          <React.Fragment>
+            Browser: {browser} (Version: {version}) with Engine: {engine}
+            {engine !== 'Blink' && (
+              <React.Fragment>
+                <br /> <br />
+                FAILS is developed for browsers with Blink engine such as
+                Chrome, Chromium, Edge, etc. consider using another browser.
+              </React.Fragment>
+            )}
+          </React.Fragment>
+        }
+        legalLinks={
+          (this.props.dataProcessingAgreementURL || this.props.imprintURL) && (
+            <React.Fragment>
+              <br />
+              <br />
+              Legal Notes for This Instance of FAILS:
+              <br />
+              {this.props.dataProcessingAgreementURL && (
+                <React.Fragment>
+                  <a
+                    href={this.props.dataProcessingAgreementURL}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                  >
+                    {this.props.dataProcessingAgreementLabel ||
+                      'Data Processing Agreement'}
+                  </a>
+                  &nbsp;
+                </React.Fragment>
+              )}
+              {this.props.imprintURL && (
+                <a
+                  href={this.props.imprintURL}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                >
+                  {this.props.imprintLabel || 'Imprint'}
+                </a>
+              )}
+            </React.Fragment>
+          )
+        }
       />
     )
 
     const touchonbutton = (
-      <Button
+      <FailsIconButton
         icon={this.state.touchOn ? fiTouchOn : fiTouchOff}
         tooltip='Toggle touch'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={6}
         onClick={() => {
           if (this.state.touchOn && !this.state.touchtool) {
@@ -773,41 +1052,44 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
             this.changeBBConfig('touchOn', true)
           }
         }}
-        className={selbuttonclass(this.state.touchOn)}
+        color={selcolor(this.state.touchOn)}
+        className='tbChild'
       />
     )
 
     const touchpenpreventbutton = (
-      <Button
+      <FailsIconButton
         icon={fiPenBlocksTouch}
         tooltip='Toggle pen prevents pen'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={7}
         onClick={() => {
           this.changeBBConfig('touchPenPrevent', !this.state.touchPenPrevent)
         }}
-        className={selbuttonclass(this.state.touchPenPrevent)}
+        color={selcolor(this.state.touchPenPrevent)}
+        className='tbChild'
       />
     )
 
     const touchcontactareabutton = (
-      <Button
+      <FailsIconButton
         icon={fiPalmAreaDetection}
         tooltip='Toggle palm rejection using contact area'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={8}
         onClick={() => {
           this.changeBBConfig('touchContactArea', !this.state.touchContactArea)
         }}
-        className={selbuttonclass(this.state.touchContactArea)}
+        color={selcolor(this.state.touchContactArea)}
+        className='tbChild'
       />
     )
 
     const touchwristbutton = (
-      <Button
+      <FailsIconButton
         icon={fiWristPalmRejection}
         tooltip='Toggle palm rejection using wrist position'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={9}
         onClick={() => {
           if (this.state.touchWrist && !this.state.wristtool) {
@@ -823,98 +1105,106 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
             this.changeBBConfig('touchWrist', true)
           }
         }}
-        className={selbuttonclass(this.state.touchWrist)}
+        color={selcolor(this.state.touchWrist)}
+        className='tbChild'
       />
     )
 
     const touchposbrbutton = (
-      <Button
+      <FailsIconButton
         icon={fiWristBottomRight}
         tooltip='Wrist position bottom right'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={10}
         onClick={() => {
           this.changeBBConfig('touchWristPos', 0)
         }}
-        className={selbuttonclass(this.state.touchWristPos === 0)}
+        color={selcolor(this.state.touchWristPos === 0)}
+        className='tbChild'
       />
     )
 
     const touchposmrbutton = (
-      <Button
+      <FailsIconButton
         icon={fiWristMiddleRight}
         tooltip='Wrist position middle right'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={11}
         onClick={() => {
           this.changeBBConfig('touchWristPos', 1)
         }}
-        className={selbuttonclass(this.state.touchWristPos === 1)}
+        color={selcolor(this.state.touchWristPos === 1)}
+        className='tbChild'
       />
     )
 
     const touchpostrbutton = (
-      <Button
+      <FailsIconButton
         icon={fiWristTopRight}
         tooltip='Wrist position top right'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={12}
         onClick={() => {
           this.changeBBConfig('touchWristPos', 2)
         }}
-        className={selbuttonclass(this.state.touchWristPos === 2)}
+        color={selcolor(this.state.touchWristPos === 2)}
+        className='tbChild'
       />
     )
 
     const touchpostlbutton = (
-      <Button
+      <FailsIconButton
         icon={fiWristTopLeft}
         tooltip='Wrist position top left'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={13}
         onClick={() => {
           this.changeBBConfig('touchWristPos', 3)
         }}
-        className={selbuttonclass(this.state.touchWristPos === 3)}
+        color={selcolor(this.state.touchWristPos === 3)}
+        className='tbChild'
       />
     )
 
     const touchposmlbutton = (
-      <Button
+      <FailsIconButton
         icon={fiWristMiddleLeft}
         tooltip='Wrist position middle left'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={14}
         onClick={() => {
           this.changeBBConfig('touchWristPos', 4)
         }}
-        className={selbuttonclass(this.state.touchWristPos === 4)}
+        color={selcolor(this.state.touchWristPos === 4)}
+        className='tbChild'
       />
     )
 
     const touchposblbutton = (
-      <Button
+      <FailsIconButton
         icon={fiWristBottomLeft}
         tooltip='Wrist position middle left'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={15}
         onClick={() => {
           this.changeBBConfig('touchWristPos', 5)
         }}
-        className={selbuttonclass(this.state.touchWristPos === 5)}
+        color={selcolor(this.state.touchWristPos === 5)}
+        className='tbChild'
       />
     )
 
     const helpbutton = (
-      <Button
-        icon='pi pi-question'
+      <FailsIconButton
+        icon={<IconQuestionMark size={18} stroke={1.5} aria-hidden='true' />}
         tooltip='Lock/unlock scrolling screencast switching to follow lecturer'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={19}
         onClick={() => {
           window.open('/static/docs/docs/docents/intro/', '_blank')
         }}
-        className={setclass}
+        color='failsSecondary'
+        className='tbChild'
       />
     )
 
@@ -969,55 +1259,59 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
 
     let formpictwheel: React.JSX.Element[] = []
     const linebutton = (
-      <Button
+      <FailsIconButton
         icon={fiAddLineIcon({
           borderColor: this.state.bordercolor,
           fillColor: this.state.fillcolor
         })}
         tooltip='Add a line, press twice for linewidth'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={'F1'}
         onClick={() => this.selectForm(1)}
-        className={selbuttonclass(this.state.selectedFormid === 1)}
+        color={selcolor(this.state.selectedFormid === 1)}
+        className='tbChild'
       />
     )
     const rectbutton = (
-      <Button
+      <FailsIconButton
         icon={fiAddRectangleIcon({
           borderColor: this.state.bordercolor,
           fillColor: this.state.fillcolor
         })}
         tooltip='Add a rectangle, press twice for linewidth, press three times for fill color'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={'F2'}
         onClick={() => this.selectForm(2)}
-        className={selbuttonclass(this.state.selectedFormid === 2)}
+        color={selcolor(this.state.selectedFormid === 2)}
+        className='tbChild'
       />
     )
     const circlebutton = (
-      <Button
+      <FailsIconButton
         icon={fiAddCircleIcon({
           borderColor: this.state.bordercolor,
           fillColor: this.state.fillcolor
         })}
         tooltip='Add a circle, press twice for linewidth, press three times for fill color'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={'F3'}
         onClick={() => this.selectForm(3)}
-        className={selbuttonclass(this.state.selectedFormid === 3)}
+        color={selcolor(this.state.selectedFormid === 3)}
+        className='tbChild'
       />
     )
     const ellipsebutton = (
-      <Button
+      <FailsIconButton
         icon={fiAddEllipseIcon({
           borderColor: this.state.bordercolor,
           fillColor: this.state.fillcolor
         })}
         tooltip='Add an ellipse, press twice for linewidth, press three times for fill color'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={'F4'}
         onClick={() => this.selectForm(4)}
-        className={selbuttonclass(this.state.selectedFormid === 4)}
+        color={selcolor(this.state.selectedFormid === 4)}
+        className='tbChild'
       />
     )
 
@@ -1048,15 +1342,16 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
     ))
 
     const ipynbbutton = (
-      <Button
+      <FailsIconButton
         icon={fiJupyterLiteIcon}
         tooltip='Jupyter lite base apps and more'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={11}
         onClick={() => {
           this.ipynbButtonPressed()
         }}
-        className='p-button-secondary p-button-raised p-button-rounded tbChild'
+        color='failsSecondary'
+        className='tbChild'
       />
     )
 
@@ -1101,159 +1396,6 @@ export class ToolBox extends ToolHandling<ToolBoxProps, ToolBoxState> {
           this.divref = divref
         }}
       >
-        <OverlayPanel
-          className='tbChild'
-          ref={(el) => {
-            this.ossinfo = el
-          }}
-          showCloseIcon
-        >
-          <div className='p-grid'>
-            <div className='p-col-3'>
-              <img
-                src={this.props.experimental ? failsLogoExp : failsLogo}
-                alt='FAILS logo'
-              />
-            </div>
-            <div className='p-col-9'>
-              <h4>
-                <b>FAILS</b> - components <br />
-                (Fancy automated internet lecture system)
-              </h4>
-              Copyright (C) 2015-2017 (original FAILS), <br />
-              2021- (FAILS Components) Marten Richter
-            </div>
-          </div>
-          FAILS logo by chadkills <br />
-          Custom icons by icon_xpert786 and petedesignworks <br /> <br />
-          Released under GNU Affero General Public License Version 3. <br />{' '}
-          <br />
-          Download the source code from{' '}
-          <a href='https://github.com/fails-components'>
-            https://github.com/fails-components
-          </a>{' '}
-          <br /> <br />
-          Build upon the shoulders of giants, see{' '}
-          <a href='/static/oss'> OSS attribution and licensing.</a>
-          <br /> <br />
-          Lectureapp version {import.meta.env.REACT_APP_VERSION}{' '}
-          {this.props.experimental && <b>(Experimental version)</b>}
-          <br /> Browser: {browser} (Version: {version}) with Engine: {engine}
-          {engine !== 'Blink' && (
-            <React.Fragment>
-              <br /> <br />
-              FAILS is developed for browsers with Blink engine such as Chrome,
-              Chromium, Edge, etc. consider using another browser.
-            </React.Fragment>
-          )}{' '}
-          {(this.props.dataProcessingAgreementURL || this.props.imprintURL) && (
-            <React.Fragment>
-              <br />
-              <br />
-              Legal Notes for This Instance of FAILS:
-              <br />
-            </React.Fragment>
-          )}
-          {this.props.dataProcessingAgreementURL && (
-            <React.Fragment>
-              <a
-                href={this.props.dataProcessingAgreementURL}
-                target='_blank'
-                rel='noopener noreferrer'
-              >
-                {this.props.dataProcessingAgreementLabel ||
-                  'Data Processing Agreement'}
-              </a>
-              &nbsp;
-            </React.Fragment>
-          )}
-          {this.props.imprintURL && (
-            <React.Fragment>
-              <a
-                href={this.props.imprintURL}
-                target='_blank'
-                rel='noopener noreferrer'
-              >
-                {this.props.imprintLabel || 'Imprint'}
-              </a>
-            </React.Fragment>
-          )}
-        </OverlayPanel>
-        <OverlayPanel
-          className='tbChild'
-          ref={(el) => {
-            this.identinfo = el
-          }}
-          style={{ maxWidth: '20vw', maxHeight: '50vh' }}
-          showCloseIcon
-        >
-          <h4> Participants:</h4>
-          <ListBox
-            optionLabel='displayname'
-            optionValue='id'
-            options={idents}
-            style={{ maxHeight: '20vh', overflowY: 'auto' }}
-            itemTemplate={this.identTemplate}
-          />
-          {digest && (
-            <React.Fragment>
-              <h4> Masterkey:</h4>
-              <span
-                style={{
-                  fontFamily: 'monospace',
-                  fontVariantNumeric: 'slashed-zero'
-                }}
-              >
-                {digest}
-              </span>
-              <br></br>
-              <br></br>
-              Compare these numbers to verify E2E encryption.
-            </React.Fragment>
-          )}
-        </OverlayPanel>
-        <OverlayPanel
-          ref={(el) => {
-            this.chatop = el
-          }}
-        >
-          <div className='p-grid p-align-end'>
-            <div className='p-col'>
-              {detectLatex(this.state.chattext) && (
-                <React.Fragment>
-                  <h4>Preview: </h4>
-                  {convertToLatex(this.state.chattext)}
-                  <br></br>
-                </React.Fragment>
-              )}
-              <h4>Message ($...$ for math):</h4>
-              <InputTextarea
-                rows={5}
-                cols={30}
-                value={this.state.chattext}
-                onChange={(e) => this.setState({ chattext: e.target.value })}
-                autoResize
-              />
-            </div>
-            <div className='p-col'>
-              <div className='p-d-flex p-flex-column p-jc-center'>
-                <div className='p-m-1' key='sendmessage'>
-                  <Button
-                    icon={'pi pi-send'}
-                    className={
-                      this.state.chattext !== ''
-                        ? 'p-button-raised p-button-rounded p-m-2'
-                        : 'p-button-raised p-button-rounded p-m-2 hiddenElement'
-                    }
-                    disabled={Boolean(this.state.sendingChat)}
-                    onClick={this.sendChatMessage}
-                    tooltip='Send chat message to notes'
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </OverlayPanel>
         {this.state.activated && (
           <Fragment>
             <div className='p-d-flex p-flex-wrap p-jc-center fadeMenu'>

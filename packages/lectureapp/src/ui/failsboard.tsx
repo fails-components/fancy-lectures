@@ -17,26 +17,26 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
-// eslint-disable-next-line import/extensions
-import { Chart } from 'primereact/chart'
-// eslint-disable-next-line import/extensions
-import { Dialog } from 'primereact/dialog'
-// eslint-disable-next-line import/extensions
-import { InputSwitch } from 'primereact/inputswitch'
-// eslint-disable-next-line import/extensions
-import { ListBox } from 'primereact/listbox'
-import type { MenuItem } from 'primereact/menuitem'
-// eslint-disable-next-line import/extensions
-import { Steps } from 'primereact/steps'
-// eslint-disable-next-line import/extensions
-import { Toast } from 'primereact/toast'
-// eslint-disable-next-line import/extensions
-import { Tree } from 'primereact/tree'
-import type TreeNode from 'primereact/treenode'
+import {
+  ActionIcon,
+  Button,
+  Modal,
+  Stepper,
+  Switch,
+  Tooltip
+} from '@mantine/core'
+import {
+  FailsTree,
+  PictureSelect,
+  showFailsToast,
+  type FailsTreeNode,
+  type PictureSelectItem
+} from '@fails-components/uicommon'
 import React, { Fragment } from 'react'
 import { v4 as uuidv4 } from 'uuid'
+import { BarChart } from './widgets/barchart.tsx'
+import { FailsIconButton, renderFailsIcon } from './widgets/failsiconbutton.tsx'
+import { SelectableListBox } from './widgets/selectablelistbox.tsx'
 import { VideoControl, FloatingVideo } from '@fails-components/avreactwidgets'
 import type { LecturePollInfo } from '@fails-components/data/app-api-types'
 import type {
@@ -62,22 +62,27 @@ import {
 import { fiEyeOn, fiEyeOff } from './icons/icons.tsx'
 import { NoteScreenBase } from './notepad/notepad.tsx'
 import {
-  PictureSelect,
-  type PictureSelectItem
-} from './widgets/pictureselect.tsx'
-import {
   ShortcutsMessage,
   type ShortcutsMessageParent,
   type WristPosition
 } from './widgets/shortcutsmessage.tsx'
 import { notebookEditPseudoAppid } from './blackboard/jupyterhublet.tsx'
-import { maybeUseLatex, convertToLatex } from './misc/latex.tsx'
+// eslint-disable-next-line import/extensions
+import { maybeUseLatex, convertToLatex } from '@fails-components/uicommon/latex'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faUser } from '@fortawesome/free-solid-svg-icons'
+import {
+  IconChartBar,
+  IconCopy,
+  IconFile,
+  IconId,
+  IconPlus,
+  IconSend
+} from '@tabler/icons-react'
 
 export type FailsBoardPollTask = 0 | 0.5 | 1 | 2
 
-export interface IpynbTreeNode extends TreeNode {
+export interface IpynbTreeNode extends FailsTreeNode {
   id?: string
   sha?: string
   appid?: string
@@ -220,18 +225,14 @@ export class FailsBoard
     // this.updateSizes() // no argument no effect
     this.commonMount()
     if (!this.welcomeMessageSend) {
-      if (this.toast) {
-        this.toast.show({
-          severity: 'info',
-          sticky: true,
-          content: <ShortcutsMessage parent={this} hasMedia={this.hasMedia} />
-        })
-        this.welcomeMessageSend = true
-      } else {
-        console.error(
-          'FailsBoard.componentDidMount: toast ref is not available'
-        )
-      }
+      showFailsToast({
+        severity: 'info',
+        sticky: true,
+        translucent: true,
+        className: 'fails-toast-lecture',
+        detail: <ShortcutsMessage parent={this} hasMedia={this.hasMedia} />
+      })
+      this.welcomeMessageSend = true
     }
   }
 
@@ -313,13 +314,13 @@ export class FailsBoard
           }}
         />
       )
-      if (this.toast) {
-        this.toast.show({ severity: 'info', content: retobj, sticky: true })
-      } else {
-        console.error(
-          'FailsBoard.initializeNotepadSocket: toast ref is not available for chatquestion'
-        )
-      }
+      showFailsToast({
+        severity: 'info',
+        sticky: true,
+        translucent: true,
+        className: 'fails-toast-lecture',
+        detail: retobj
+      })
     })
 
     notepadsocket.on('startPoll', (data) => {
@@ -832,48 +833,64 @@ export class FailsBoard
       return (
         <React.Fragment>
           <b>{node.label}</b>{' '}
-          <Button
-            icon='pi pi-send'
-            className='p-button-text p-button-sm'
-            tooltip={'Start applet'}
-            tooltipOptions={{
-              className: 'teal-tooltip',
-              position: 'top',
-              showDelay: 1000
-            }}
-            iconPos='right'
-            onClick={() => {
-              this.onStartApplet({
-                appid,
-                id,
-                sha
-              })
-            }}
-          />{' '}
+          <Tooltip
+            label='Start applet'
+            color='#009688'
+            position='top'
+            openDelay={1000}
+            zIndex={1400}
+            withArrow
+          >
+            <ActionIcon
+              variant='subtle'
+              size='sm'
+              color='failsPrimary'
+              aria-label='Start applet'
+              onClick={(e) => {
+                e.stopPropagation()
+                this.onStartApplet({
+                  appid,
+                  id,
+                  sha
+                })
+              }}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <IconSend size={18} stroke={1.5} aria-hidden='true' />
+            </ActionIcon>
+          </Tooltip>{' '}
         </React.Fragment>
       )
     }
     return (
       <React.Fragment>
         <b>{node.label}</b>{' '}
-        <Button
-          icon='pi pi-file'
-          className='p-button-text p-button-sm'
-          tooltip={'Work individually at the notebook'}
-          tooltipOptions={{
-            className: 'teal-tooltip',
-            position: 'top',
-            showDelay: 1000
-          }}
-          iconPos='right'
-          onClick={() => {
-            this.onStartApplet({
-              appid: notebookEditPseudoAppid,
-              id: node.id,
-              sha: node.sha
-            })
-          }}
-        />{' '}
+        <Tooltip
+          label='Work individually at the notebook'
+          color='#009688'
+          position='top'
+          openDelay={1000}
+          zIndex={1400}
+          withArrow
+        >
+          <ActionIcon
+            variant='subtle'
+            size='sm'
+            color='failsPrimary'
+            aria-label='Work individually at the notebook'
+            onClick={(e) => {
+              e.stopPropagation()
+              this.onStartApplet({
+                appid: notebookEditPseudoAppid,
+                id: node.id,
+                sha: node.sha
+              })
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <IconFile size={18} stroke={1.5} aria-hidden='true' />
+          </ActionIcon>
+        </Tooltip>{' '}
       </React.Fragment>
     )
   }
@@ -941,7 +958,7 @@ export class FailsBoard
     }
 
     // if (this.decodedToken()) console.log("decoded token",this.decodedToken(), this.decodedToken().notepadhandler);
-    const pollitems: MenuItem[] = [
+    const pollitems: { label: string }[] = [
       { label: 'Choose' },
       { label: 'Poll' },
       { label: 'Results' }
@@ -962,12 +979,6 @@ export class FailsBoard
         : this.state.blackbackground
     return (
       <div>
-        <Toast
-          ref={(el) => {
-            this.toast = el
-          }}
-          position='top-left'
-        />
         {this.screenOverlay()}
         {this.openNotepadScreenOverlay()}
         {!this.state.tokenexpired && this.loadDataDialog()}
@@ -1014,6 +1025,7 @@ export class FailsBoard
           showscreennumber={this.state.showscreennumber}
           identobj={this.state.identobj}
           experimental={this.experimental()}
+          features={this.features()}
           startUpAVBroadcast={
             (this.state.avinterfaceStarted && !this.state.avinterfaceHidden) ||
             !this.hasMedia
@@ -1043,16 +1055,19 @@ export class FailsBoard
             }}
           >
             <Button
-              label=' Start casting'
-              icon={fiEyeOn}
+              color='failsPrimary'
+              radius='xl'
+              leftSection={renderFailsIcon(fiEyeOn)}
               key={'casttoscreen'}
               onClick={() => {
                 this.updateSizes({
                   casttoscreens: true
                 })
               }}
-              className='p-button-primary p-button-raised p-button-rounded'
-            />
+              className='fails-btn-raised'
+            >
+              Start casting
+            </Button>
           </div>
         )}
         {this.state.avinterfaceStarted && !this.state.avinterfaceHidden && (
@@ -1069,11 +1084,15 @@ export class FailsBoard
           </FloatingVideo>
         )}
 
-        <Dialog
-          header='Select picture'
-          visible={this.state.pictbuttondialog}
-          style={{ width: '50vw' }}
-          onHide={this.onHidePictDialog}
+        <Modal
+          title='Select picture'
+          opened={this.state.pictbuttondialog}
+          size='min(50vw, 48rem)'
+          centered
+          zIndex={1100}
+          overlayProps={{ backgroundOpacity: 0.4 }}
+          shadow='xl'
+          onClose={this.onHidePictDialog}
         >
           {this.state.pictures && this.state.pictures.length !== 0 && (
             <div className='p-grid'>
@@ -1093,31 +1112,40 @@ export class FailsBoard
               </div>
               <div className='p-col-6'>
                 <Button
-                  label='Add to lecture'
-                  icon='pi pi-plus'
+                  color='failsPrimary'
+                  leftSection={
+                    <IconPlus size={18} stroke={1.5} aria-hidden='true' />
+                  }
                   onClick={this.onAddPicture}
-                />
+                >
+                  Add to lecture
+                </Button>
               </div>
             </div>
           )}
           {this.state.pictures && this.state.pictures.length === 0 && (
             <h3> No pictures uploaded! </h3>
           )}
-        </Dialog>
+        </Modal>
 
-        <Dialog
-          header='Select jupyter notebook'
-          visible={this.state.ipynbbuttondialog}
-          style={{ maxWidth: '50vw', minWidth: '30vw' }}
-          onHide={this.onHideIpynbDialog}
+        <Modal
+          title='Select jupyter notebook'
+          opened={this.state.ipynbbuttondialog}
+          size='lg'
+          centered
+          zIndex={1100}
+          overlayProps={{ backgroundOpacity: 0.4 }}
+          shadow='xl'
+          onClose={this.onHideIpynbDialog}
         >
           {this.state.ipynbs && this.state.ipynbs.length !== 0 && (
             <div className='p-grid'>
               <div className='p-col-12'>
-                <Tree
+                <FailsTree
                   value={this.state.ipynbs}
-                  nodeTemplate={this.ipynbTemplate}
+                  defaultExpanded='top'
                   selectionMode='single'
+                  nodeTemplate={this.ipynbTemplate}
                 />
               </div>
             </div>
@@ -1125,12 +1153,17 @@ export class FailsBoard
           {(!this.state.ipynbs || this.state.ipynbs.length === 0) && (
             <Fragment> No jupyter notebook uploaded!</Fragment>
           )}
-        </Dialog>
+        </Modal>
 
-        <Dialog
-          header='Arrange elements'
-          visible={this.state.arrangebuttondialog}
-          onHide={this.onHideArrangeDialog}
+        <Modal
+          title='Arrange elements'
+          opened={this.state.arrangebuttondialog}
+          size='auto'
+          centered
+          zIndex={1100}
+          overlayProps={{ backgroundOpacity: 0.4 }}
+          shadow='xl'
+          onClose={this.onHideArrangeDialog}
         >
           <div className='p-grid'>
             <ChannelEdit
@@ -1140,23 +1173,42 @@ export class FailsBoard
               app={this}
             ></ChannelEdit>
           </div>
-        </Dialog>
-        <Dialog
-          header='Poll'
-          visible={typeof this.state.polltask !== 'undefined'}
-          closable={
+        </Modal>
+        <Modal
+          title='Poll'
+          opened={typeof this.state.polltask !== 'undefined'}
+          size='lg'
+          centered
+          zIndex={1100}
+          overlayProps={{ backgroundOpacity: 0.4 }}
+          shadow='xl'
+          withCloseButton={
             this.state.polltask === 2 ||
             this.state.polltask === 0 ||
             this.state.polltask === 0.5
           }
-          onHide={() => {
+          closeOnClickOutside={
+            this.state.polltask === 2 ||
+            this.state.polltask === 0 ||
+            this.state.polltask === 0.5
+          }
+          closeOnEscape={
+            this.state.polltask === 2 ||
+            this.state.polltask === 0 ||
+            this.state.polltask === 0.5
+          }
+          onClose={() => {
             this.setState({ polltask: undefined, pollsel: undefined })
           }}
         >
-          <Steps model={pollitems} activeIndex={pollActiveIndex} />
+          <Stepper active={pollActiveIndex ?? 0} mb='md'>
+            {pollitems.map((item) => (
+              <Stepper.Step key={item.label} label={item.label} />
+            ))}
+          </Stepper>
           {this.state.polltask === 0 && (
             <React.Fragment>
-              <ListBox
+              <SelectableListBox
                 value={this.state.pollsel}
                 className='p-m-2'
                 options={
@@ -1167,20 +1219,27 @@ export class FailsBoard
                 }
                 style={{
                   maxHeight: '60vh',
-                  minWidth: '30vw',
-                  overflow: 'auto'
+                  minWidth: '30vw'
                 }}
                 optionLabel='name'
                 optionValue='id'
                 itemTemplate={this.pollTemplate}
-                onChange={(e) => this.setState({ pollsel: e.value })}
+                onChange={(val) =>
+                  this.setState({
+                    pollsel: typeof val === 'string' ? val : undefined
+                  })
+                }
               />
               <div className='p-d-flex p-ai-center'>
-                <InputSwitch
+                <Switch
                   id='switchPollLG'
-                  inputId='switchPollLG'
+                  size='md'
                   checked={this.state.pollLimitedGroup}
-                  onChange={(e) => this.setState({ pollLimitedGroup: e.value })}
+                  onChange={(e) =>
+                    this.setState({
+                      pollLimitedGroup: e.currentTarget.checked
+                    })
+                  }
                 />
                 <div className='p-ml-2'>
                   <label
@@ -1199,19 +1258,27 @@ export class FailsBoard
               </div>
               {this.state.pollsel && !this.state.pollLimitedGroup && (
                 <Button
-                  label='Start poll'
-                  icon='pi pi-chart-bar'
+                  color='failsPrimary'
+                  leftSection={
+                    <IconChartBar size={18} stroke={1.5} aria-hidden='true' />
+                  }
                   className='p-m-2'
                   onClick={this.onStartSelPoll}
-                />
+                >
+                  Start poll
+                </Button>
               )}
               {this.state.pollsel && this.state.pollLimitedGroup && (
                 <Button
-                  label='Select participants'
-                  icon='pi pi-id-card'
+                  color='failsPrimary'
+                  leftSection={
+                    <IconId size={18} stroke={1.5} aria-hidden='true' />
+                  }
                   className='p-m-2'
                   onClick={this.onSelParticipantsPoll}
-                />
+                >
+                  Select participants
+                </Button>
               )}
             </React.Fragment>
           )}
@@ -1224,15 +1291,14 @@ export class FailsBoard
               </div>
               {pollpotparticipants.length === 0 && <b> No voters present!</b>}
               {pollpotparticipants.length > 0 && (
-                <ListBox
+                <SelectableListBox
                   optionLabel='displayname'
                   optionValue='userhash'
                   options={pollpotparticipants}
                   style={{
                     maxHeight: '60vh',
                     minHeight: '10vh',
-                    minWidth: '30vw',
-                    overflowY: 'auto'
+                    minWidth: '30vw'
                   }}
                   itemTemplate={(element: PollPotentialParticipant) => (
                     <span>
@@ -1241,18 +1307,24 @@ export class FailsBoard
                   )}
                   multiple
                   value={this.state.pollparticipants}
-                  onChange={(ev) =>
-                    this.setState({ pollparticipants: ev.value })
+                  onChange={(val) =>
+                    this.setState({
+                      pollparticipants: Array.isArray(val) ? val : []
+                    })
                   }
                 />
               )}
               {(this.state.pollparticipants?.length ?? 0) > 0 && (
                 <Button
-                  label='Start poll'
-                  icon='pi pi-chart-bar'
+                  color='failsPrimary'
+                  leftSection={
+                    <IconChartBar size={18} stroke={1.5} aria-hidden='true' />
+                  }
                   className='p-m-2'
                   onClick={this.onStartSelPoll}
-                />
+                >
+                  Start poll
+                </Button>
               )}
             </React.Fragment>
           )}
@@ -1274,19 +1346,20 @@ export class FailsBoard
                 </div>
                 {this.state.polltask === 1 && (
                   <div className='p-mr-2'>
-                    <Button
+                    <FailsIconButton
                       icon={this.state.pollshowres ? fiEyeOn : fiEyeOff}
                       tooltip='Show/hide poll results'
+                      openDelay={0}
+                      variant='subtle'
+                      raised={false}
                       onClick={() =>
                         this.setState({ pollshowres: !this.state.pollshowres })
                       }
-                      className='p-button-rounded p-button-text'
                     />
                   </div>
                 )}
               </div>
-              <Chart
-                type='bar'
+              <BarChart
                 data={polldata}
                 style={{
                   visibility:
@@ -1304,19 +1377,25 @@ export class FailsBoard
               Number of ballots: {numballots} <br></br>
               {this.state.polltask === 1 && (
                 <Button
-                  label='Finish poll'
-                  icon='pi pi-chart-bar'
+                  color='failsPrimary'
+                  leftSection={
+                    <IconChartBar size={18} stroke={1.5} aria-hidden='true' />
+                  }
                   className='p-m-2'
                   onClick={this.onFinishSelPoll}
-                />
+                >
+                  Finish poll
+                </Button>
               )}
               {this.state.polltask === 2 && (
                 <React.Fragment>
                   {' '}
                   <h4> Voting is over!</h4>
                   <Button
-                    label='Report to Clipboard'
-                    icon='pi pi-copy'
+                    color='failsPrimary'
+                    leftSection={
+                      <IconCopy size={18} stroke={1.5} aria-hidden='true' />
+                    }
                     className='p-m-2'
                     onClick={() =>
                       navigator.clipboard &&
@@ -1335,12 +1414,14 @@ export class FailsBoard
                         )
                       )
                     }
-                  />{' '}
+                  >
+                    Report to Clipboard
+                  </Button>{' '}
                 </React.Fragment>
               )}
             </React.Fragment>
           )}
-        </Dialog>
+        </Modal>
       </div>
     )
   }

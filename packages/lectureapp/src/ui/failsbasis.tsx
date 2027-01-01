@@ -19,18 +19,15 @@
 
 import { faDesktop, faWindowMaximize } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { IconAlertTriangle } from '@tabler/icons-react'
 import 'katex/dist/katex.min.css'
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
-// eslint-disable-next-line import/extensions
-import { confirmDialog } from 'primereact/confirmdialog'
-// eslint-disable-next-line import/extensions
-import { Dialog } from 'primereact/dialog'
-// eslint-disable-next-line import/extensions
-import { OverlayPanel } from 'primereact/overlaypanel'
-// eslint-disable-next-line import/extensions
-import { ProgressBar } from 'primereact/progressbar'
-import type { Toast, ToastMessageContentProps } from 'primereact/toast'
+import { Button, Modal, Popover, Progress } from '@mantine/core'
+import { notifications } from '@mantine/notifications'
+import {
+  getFailsToastStyle,
+  openFailsConfirmModal,
+  showFailsToast
+} from '@fails-components/uicommon'
 import React, { Component } from 'react'
 import { AVInterface, type SupportedMedia } from '@fails-components/avcore'
 import {
@@ -102,6 +99,10 @@ export interface FailsBasisState {
   imprintURL?: string
   imprintLabel?: string
   scrollheight?: number
+  opScreensOpen?: boolean
+  opScreensPos?: { x: number; y: number }
+  opNoteScreenOpen?: boolean
+  opNoteScreenPos?: { x: number; y: number }
 }
 
 export interface StartUpAVInterfaceOptions {
@@ -164,13 +165,11 @@ export class FailsBasis<
   private videoquestions: VideoQuestionsRegistry
   protected readonly keystore: KeyStore
   protected availscreenchannels: Record<string, AvailScreenChannelEntry>
-  protected toast: Toast | null = null
   protected activeVideoQuestion?: VideoChatSender | null
   protected hasMedia: boolean = false
   protected hasMediaSend: boolean = false
-  private opScreens: OverlayPanel | null = null
-  private opNoteScreenOpen: OverlayPanel | null = null
   private whereToDeferred?: PromiseWithResolvers<string>
+  private whereToResolved: boolean = false
 
   protected get isscreen(): boolean {
     return false
@@ -286,16 +285,17 @@ export class FailsBasis<
 
   protected expiredTokenDialog(): React.ReactElement {
     return (
-      <Dialog
-        footer=''
-        style={{ width: '30vw' }}
+      <Modal
+        opened={Boolean(this.state.tokenexpired)}
+        onClose={() => {}}
+        withCloseButton={false}
         closeOnEscape={false}
-        closable={false}
-        showHeader={false}
-        modal
-        header='Session token time out'
-        visible={this.state.tokenexpired}
-        onHide={() => {}}
+        closeOnClickOutside={false}
+        centered
+        size='30vw'
+        zIndex={1100}
+        overlayProps={{ backgroundOpacity: 0.4 }}
+        shadow='xl'
       >
         <div className='p-grid p-align-center'>
           <div className='p-col-3'>
@@ -312,7 +312,7 @@ export class FailsBasis<
             </p>
           </div>
         </div>
-      </Dialog>
+      </Modal>
     )
   }
 
@@ -566,48 +566,44 @@ export class FailsBasis<
           const el = this.videoquestions.authorized[id]
           const blockChat = this.blockChat?.bind(this)
           const sendCloseVideoQuestion = this.sendCloseVideoQuestion?.bind(this)
-          const retobj = (args: ToastMessageContentProps) => {
-            return (
-              <VideoChat
-                id={id}
-                ref={(el2) => {
-                  if (el2) {
-                    this.videoquestions.panels[id] = el2
-                  } else {
-                    delete this.videoquestions.panels[id]
-                  }
-                }}
-                blockChat={blockChat ? () => blockChat(el.userhash) : undefined}
-                displayName={el.displayname}
-                userhash={el.userhash}
-                onClose={args.onClose}
-                initialAvstate={this.state.avstate}
-                speakerset={this.speakerset}
-                processAV={this.processAVoffers}
-                closeHook={
-                  sendCloseVideoQuestion
-                    ? () => {
-                        sendCloseVideoQuestion({ id })
-                      }
-                    : undefined
+          const notifId = `videoquestion-${id}`
+          const retobj = (
+            <VideoChat
+              id={id}
+              ref={(el2) => {
+                if (el2) {
+                  this.videoquestions.panels[id] = el2
+                } else {
+                  delete this.videoquestions.panels[id]
                 }
-              />
-            )
-          }
+              }}
+              blockChat={blockChat ? () => blockChat(el.userhash) : undefined}
+              displayName={el.displayname}
+              userhash={el.userhash}
+              onClose={() => notifications.hide(notifId)}
+              initialAvstate={this.state.avstate}
+              speakerset={this.speakerset}
+              processAV={this.processAVoffers}
+              closeHook={
+                sendCloseVideoQuestion
+                  ? () => {
+                      sendCloseVideoQuestion({ id })
+                    }
+                  : undefined
+              }
+            />
+          )
 
-          if (this.toast) {
-            this.toast.show({
-              severity: 'info',
-              content: retobj,
-              sticky: true,
-              closable: false
-            })
-          } else {
-            console.error(
-              'FailsBasis.updateVideoquestions: toast ref is not available for video question',
-              id
-            )
-          }
+          notifications.show({
+            id: notifId,
+            position: this.toastPosition,
+            message: retobj,
+            autoClose: false,
+            withCloseButton: false,
+            withBorder: false,
+            className: 'fails-toast-lecture',
+            styles: getFailsToastStyle('info', true)
+          })
         }
       })
     }
@@ -797,22 +793,23 @@ export class FailsBasis<
     this.availscreenchannels = availscreenchannels
   }
 
+  protected toastPosition: 'top-left' | 'bottom-left' = 'top-left'
+
   protected servererrorhandler(
     code: number | string | null,
     message: string,
     type: string | null
   ): void {
     console.error('server error', code, message, type)
-    if (this.toast) {
-      this.toast.show({
-        severity: 'error',
-        summary: 'Error Message',
-        detail: message,
-        life: 20000
-      })
-    } else {
-      console.error('FailsBasis.servererrorhandler: toast ref is not available')
-    }
+    showFailsToast({
+      severity: 'error',
+      summary: 'Error Message',
+      detail: message,
+      life: 20000,
+      position: this.toastPosition,
+      translucent: true,
+      className: 'fails-toast-lecture'
+    })
   }
 
   protected experimental(): boolean {
@@ -836,16 +833,17 @@ export class FailsBasis<
 
   protected loadDataDialog(): React.ReactElement {
     return (
-      <Dialog
-        header='(Re-)loading data'
-        footer=''
-        visible={this.state.reloading}
-        style={{ width: '30vw' }}
+      <Modal
+        opened={this.state.reloading}
+        onClose={() => {}}
+        withCloseButton={false}
         closeOnEscape={false}
-        closable={false}
-        showHeader={false}
-        modal
-        onHide={() => {}}
+        closeOnClickOutside={false}
+        centered
+        size='30vw'
+        zIndex={1100}
+        overlayProps={{ backgroundOpacity: 0.4 }}
+        shadow='xl'
       >
         <div className='p-grid p-align-center'>
           <div className='p-col-3'>
@@ -862,54 +860,77 @@ export class FailsBasis<
                 Please be patient. <br />
               </div>
               <div className='p-mb-2  p-p-2'>
-                <ProgressBar style={{ height: '6px' }} mode='indeterminate' />
+                <Progress value={100} animated striped size='sm' />
               </div>
             </div>
           </div>
         </div>
-      </Dialog>
+      </Modal>
     )
   }
 
   public async toggleFullscreen(
     event: React.MouseEvent<HTMLButtonElement>
   ): Promise<void> {
+    const pos = { x: event.clientX, y: event.clientY }
     const ret = await this.screenm.toggleFullscreen()
-    if (ret.status === 'selector' && this.opScreens) {
-      this.setBaseState({ screensToSel: ret.screens })
-      this.opScreens.toggle(event)
+    if (ret.status === 'selector') {
+      this.setBaseState({
+        screensToSel: ret.screens,
+        opScreensOpen: true,
+        opScreensPos: pos
+      })
     }
   }
 
   protected screenOverlay(): React.ReactElement {
     const screenbuttons = this.state.screensToSel.map((el) => (
       <Button
-        className={
-          el.isCurrent
-            ? 'p-button-primary  p-button-rounded p-m-2'
-            : 'p-button-secondary p-button-rounded p-m-2'
-        }
+        color={el.isCurrent ? 'failsPrimary' : 'failsSecondary'}
+        radius='xl'
+        className='p-m-2'
         key={el.number}
-        icon={<FontAwesomeIcon icon={faDesktop} className='p-m-1' />}
-        label={
-          ' ' + (el.number + 1) + (el.isCurrent ? ' (current)' : ' (other)')
-        }
+        leftSection={<FontAwesomeIcon icon={faDesktop} className='p-m-1' />}
         onClick={() => {
-          this.opScreens?.hide()
+          this.setBaseState({ opScreensOpen: false })
           if ('toggle' in el) el.toggle()
         }}
-      />
+      >
+        {' ' + (el.number + 1) + (el.isCurrent ? ' (current)' : ' (other)')}
+      </Button>
     ))
 
+    const pos = this.state.opScreensPos ?? {
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2
+    }
+
     return (
-      <OverlayPanel
-        ref={(el) => {
-          this.opScreens = el
-        }}
+      <Popover
+        opened={Boolean(this.state.opScreensOpen)}
+        onChange={(opened) => this.setBaseState({ opScreensOpen: opened })}
+        withinPortal
+        zIndex={600}
+        shadow='md'
+        withArrow
       >
-        <h3> Fullscreen on </h3>
-        {screenbuttons}
-      </OverlayPanel>
+        <Popover.Target>
+          <div
+            style={{
+              position: 'fixed',
+              left: pos.x,
+              top: pos.y,
+              width: 1,
+              height: 1,
+              pointerEvents: 'none'
+            }}
+          />
+        </Popover.Target>
+        <Popover.Dropdown>
+          <h3> Fullscreen on </h3>
+          {screenbuttons}
+        </Popover.Dropdown>
+      </Popover>
     )
   }
 
@@ -924,26 +945,29 @@ export class FailsBasis<
     }
     const deferred = Promise.withResolvers<string>()
     this.whereToDeferred = deferred
+    this.whereToResolved = false
+
+    const mouseEvent = event as unknown as {
+      clientX?: number
+      clientY?: number
+    }
+    const pos = {
+      x: mouseEvent.clientX ?? window.innerWidth / 2,
+      y: mouseEvent.clientY ?? window.innerHeight / 2
+    }
 
     this.screenm
       .queryExtended()
       .then((ret) => {
-        if (ret.status === 'selector' && this.opNoteScreenOpen) {
-          this.setBaseState({ screensToSel: ret.screens })
-          console.log('Notepadscreen event', event)
-          this.setBaseState({ typeNoteScreenOpening: typename })
-          const target = event.target as
-            | (EventTarget & {
-                offsetHeight?: number
-              })
-            | null
-          if (target) {
-            if (typeof target.offsetHeight === 'undefined') {
-              target.offsetHeight = 0 // fixes isssue in prime react
-            }
-          }
-          this.opNoteScreenOpen.toggle(event)
+        if (ret.status === 'selector') {
+          this.setBaseState({
+            screensToSel: ret.screens,
+            typeNoteScreenOpening: typename,
+            opNoteScreenOpen: true,
+            opNoteScreenPos: pos
+          })
         } else {
+          this.whereToResolved = true
           deferred.resolve('')
           delete this.whereToDeferred
         }
@@ -961,6 +985,7 @@ export class FailsBasis<
   // on another screen
   protected openNotepadScreenOverlay(): React.ReactElement {
     const selOption = (openoption: string) => {
+      this.whereToResolved = true
       if (this.whereToDeferred) {
         const deferred = this.whereToDeferred
         delete this.whereToDeferred
@@ -969,58 +994,86 @@ export class FailsBasis<
     }
     const screenbuttons = this.state.screensToSel.map((el) => (
       <Button
-        className={
-          !el.isCurrent
-            ? 'p-button-primary  p-button-rounded p-m-2'
-            : 'p-button-secondary p-button-rounded p-m-2'
-        }
+        color={!el.isCurrent ? 'failsPrimary' : 'failsSecondary'}
+        radius='xl'
+        className='p-m-2'
         key={el.number}
-        icon={<FontAwesomeIcon icon={faDesktop} className='p-m-1' />}
-        label={
-          'Fullscreen ' +
-          (el.number + 1) +
-          (el.isCurrent ? ' (current)' : ' (other)')
-        }
+        leftSection={<FontAwesomeIcon icon={faDesktop} className='p-m-1' />}
         onClick={() => {
-          this.opNoteScreenOpen?.hide()
           // TODO get info
           const openoption = `,left=${el?.screen?.availLeft},top=${el?.screen?.availTop},width=${el?.screen?.availWidth},height=${el?.screen?.availHeight},fullscreen`
-          this.setBaseState({ typeNoteScreenOpening: undefined })
           selOption(openoption)
+          this.setBaseState({
+            opNoteScreenOpen: false,
+            typeNoteScreenOpening: undefined
+          })
         }}
-      />
+      >
+        {'Fullscreen ' +
+          (el.number + 1) +
+          (el.isCurrent ? ' (current)' : ' (other)')}
+      </Button>
     ))
     screenbuttons.unshift(
       <Button
-        className='p-button-secondary p-button-rounded p-m-2'
+        color='failsSecondary'
+        radius='xl'
+        className='p-m-2'
         key='Window'
-        icon={<FontAwesomeIcon icon={faWindowMaximize} className='p-m-1' />}
-        label='Window'
+        leftSection={
+          <FontAwesomeIcon icon={faWindowMaximize} className='p-m-1' />
+        }
         onClick={() => {
-          this.opNoteScreenOpen?.hide()
           const openoption = ''
-          this.setBaseState({ typeNoteScreenOpening: undefined })
           selOption(openoption)
+          this.setBaseState({
+            opNoteScreenOpen: false,
+            typeNoteScreenOpening: undefined
+          })
         }}
-      />
+      >
+        Window
+      </Button>
     )
 
+    const pos = this.state.opNoteScreenPos ?? {
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2
+    }
+
     return (
-      <OverlayPanel
-        ref={(el) => {
-          this.opNoteScreenOpen = el
-        }}
-        onHide={() => {
-          if (this.whereToDeferred) {
+      <Popover
+        opened={Boolean(this.state.opNoteScreenOpen)}
+        onChange={(opened) => this.setBaseState({ opNoteScreenOpen: opened })}
+        onClose={() => {
+          if (!this.whereToResolved && this.whereToDeferred) {
             const deferred = this.whereToDeferred
             delete this.whereToDeferred
             deferred.reject()
           }
         }}
+        withinPortal
+        zIndex={600}
+        shadow='md'
+        withArrow
       >
-        <h3> Open {this.state.typeNoteScreenOpening} as</h3>
-        {screenbuttons}
-      </OverlayPanel>
+        <Popover.Target>
+          <div
+            style={{
+              position: 'fixed',
+              left: pos.x,
+              top: pos.y,
+              width: 1,
+              height: 1,
+              pointerEvents: 'none'
+            }}
+          />
+        </Popover.Target>
+        <Popover.Dropdown>
+          <h3> Open {this.state.typeNoteScreenOpening} as</h3>
+          {screenbuttons}
+        </Popover.Dropdown>
+      </Popover>
     )
   }
 
@@ -1040,13 +1093,20 @@ export class FailsBasis<
       navigator.userAgentData?.brands?.some((b) => b.brand === 'Chromium') ||
       window.chrome !== undefined
     if (!isBlink) {
-      confirmDialog({
+      openFailsConfirmModal({
         message:
           'Please use a Blink based browser such as Chrome, Chromium, Edge, etc..!',
-        header: 'Unsupported browser warning',
-        icon: 'pi pi-exclamation-triangle',
-        acceptLabel: 'Ok',
-        rejectClassName: 'hiddenButton'
+        title: 'Unsupported browser warning',
+        icon: (
+          <IconAlertTriangle
+            size={24}
+            stroke={1.5}
+            style={{ marginTop: '2px', color: '#495057', flexShrink: 0 }}
+            aria-hidden='true'
+          />
+        ),
+        confirmLabel: 'Ok',
+        cancelProps: { style: { display: 'none' } }
       })
     }
     const expmedia = this.features().includes('avbroadcast')

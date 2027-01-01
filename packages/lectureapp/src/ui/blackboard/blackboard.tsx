@@ -1364,6 +1364,8 @@ export class Blackboard
           cursor,
           overscrollBehavior: 'none',
           touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
           backgroundPosition: '0px ' + top
         }}
         onWheel={(event) => {

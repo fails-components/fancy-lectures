@@ -17,6 +17,7 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
+import { IconChevronLeft, IconChevronRight } from '@tabler/icons-react'
 import React, { Component } from 'react'
 
 export interface PictureSelectItem {
@@ -155,8 +156,15 @@ export class PictureSelect extends Component<PictureSelectProps> {
       activeLength++
     }
     return (
-      <div style={{ aspectRatio: 1, width: '100%' }}>
-        <div style={{ height: '90%' }}>
+      <div
+        style={{
+          width: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px'
+        }}
+      >
+        <div>
           {typeof activeIndex !== 'undefined' &&
             activeIndex < numPicts &&
             this.itemPictTemplate(value[activeIndex])}
@@ -182,36 +190,42 @@ export class PictureSelect extends Component<PictureSelectProps> {
               pict: value[activeThumbs + ind]
             })
           )}
-          <i
-            className='pi pi-chevron-left'
+          <span
             style={{
-              fontSize: '2rem',
               position: 'absolute',
-              left: '0',
-              lineHeight: '3rem'
+              top: 0,
+              left: 0,
+              height: '100%',
+              display: 'flex',
+              alignItems: 'center',
+              cursor: 'pointer'
             }}
             onClick={() => {
               this.props.onItemChange?.({
                 index: Math.max(0, activeIndex - 1)
               })
             }}
-          ></i>
-          <i
-            className='pi pi-chevron-right'
+          >
+            <IconChevronLeft size={28} stroke={1.5} aria-hidden='true' />
+          </span>
+          <span
             style={{
-              fontSize: '2rem',
               position: 'absolute',
-              right: '0',
+              top: 0,
+              right: 0,
+              height: '100%',
               display: 'flex',
               alignItems: 'center',
-              lineHeight: '3rem'
+              cursor: 'pointer'
             }}
             onClick={() => {
               this.props.onItemChange?.({
                 index: Math.max(0, Math.min(activeIndex + 1, numPicts - 1))
               })
             }}
-          ></i>
+          >
+            <IconChevronRight size={28} stroke={1.5} aria-hidden='true' />
+          </span>
         </div>
       </div>
     )

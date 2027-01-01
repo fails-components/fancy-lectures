@@ -19,10 +19,14 @@
 
 /* global PermissionState */
 
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
-// eslint-disable-next-line import/extensions
-import { OverlayPanel } from 'primereact/overlaypanel'
+import {
+  ActionIcon,
+  Button,
+  ColorPicker,
+  ColorSwatch,
+  Popover,
+  Select
+} from '@mantine/core'
 import React, { Component } from 'react'
 import {
   AVInterface,
@@ -36,12 +40,6 @@ import {
   type OpenScreenCastOptions
 } from '@fails-components/avcore'
 import { AVVideoRender } from './videorender.tsx'
-// eslint-disable-next-line import/extensions
-import { Dropdown } from 'primereact/dropdown'
-// eslint-disable-next-line import/extensions
-import { SelectButton } from 'primereact/selectbutton'
-// eslint-disable-next-line import/extensions
-import { ColorPicker } from 'primereact/colorpicker'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import {
   faTv,
@@ -52,6 +50,13 @@ import {
   faVideo,
   faVideoSlash
 } from '@fortawesome/free-solid-svg-icons'
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconKey,
+  IconSettings,
+  IconUser
+} from '@tabler/icons-react'
 import { fiScreenCast } from './icons.tsx'
 import Color from 'color'
 import { DbMeter } from './dbmeter.tsx'
@@ -103,6 +108,10 @@ export interface VideoControlState {
   screencastid?: string
   cameraPermit?: PermissionState
   microPermit?: PermissionState
+  videoOpOpen?: boolean
+  audioOpOpen?: boolean
+  audioOutOpOpen?: boolean
+  screencastOpOpen?: boolean
 }
 
 interface BackgroundRemoveStoredProps {
@@ -113,14 +122,18 @@ interface BackgroundRemoveStoredProps {
 
 type BackgroundRemoveOptionValue = 'off' | BackgroundRemoverType
 
-interface BackgroundRemoveOption {
+interface DeviceSelectOption {
   label: string
-  value: BackgroundRemoveOptionValue
+  value: string
 }
 
-interface DeviceDropdownOption {
-  label: string
-  deviceId: string
+function toRgbString(colorStr: string): string {
+  try {
+    const rgb = Color(colorStr).rgb().round().array()
+    return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`
+  } catch {
+    return 'rgb(202, 240, 248)'
+  }
 }
 
 export class VideoControl extends Component<
@@ -129,14 +142,6 @@ export class VideoControl extends Component<
 > {
   private avinterf: AVInterface | null = null
   private avstate?: AVState
-  private vophid: boolean
-  private aophid: boolean
-  private aopohid: boolean
-  private scophid: boolean
-  private videoop: OverlayPanel | null = null
-  private audioop: OverlayPanel | null = null
-  private audiooutop: OverlayPanel | null = null
-  private screencastop: OverlayPanel | null = null
   private videoopclean?: ReturnType<typeof setTimeout>
   private audioopclean?: ReturnType<typeof setTimeout>
   private audiooutopclean?: ReturnType<typeof setTimeout>
@@ -162,7 +167,11 @@ export class VideoControl extends Component<
         audioout: false,
         screencastout: false,
         screencastin: false
-      }
+      },
+      videoOpOpen: false,
+      audioOpOpen: false,
+      audioOutOpOpen: false,
+      screencastOpOpen: false
     }
 
     const bgPropsStr = getSetting('failsbackgroundremoveprops')
@@ -189,10 +198,106 @@ export class VideoControl extends Component<
 
     this.devicesChanged = this.devicesChanged.bind(this)
     this.transportStateUpdate = this.transportStateUpdate.bind(this)
-    this.vophid = true
-    this.aophid = true
-    this.aopohid = true
-    this.scophid = true
+  }
+
+  private hasOpenOverlay(): boolean {
+    return Boolean(
+      this.state.videoOpOpen ||
+      this.state.audioOpOpen ||
+      this.state.audioOutOpOpen ||
+      this.state.screencastOpOpen
+    )
+  }
+
+  private closeAllOverlays(): void {
+    if (this.videoopclean) {
+      clearTimeout(this.videoopclean)
+      this.videoopclean = undefined
+    }
+    if (this.audioopclean) {
+      clearTimeout(this.audioopclean)
+      this.audioopclean = undefined
+    }
+    if (this.audiooutopclean) {
+      clearTimeout(this.audiooutopclean)
+      this.audiooutopclean = undefined
+    }
+    if (this.screencastopclean) {
+      clearTimeout(this.screencastopclean)
+      this.screencastopclean = undefined
+    }
+    if (this.hasOpenOverlay()) {
+      this.setState({
+        videoOpOpen: false,
+        audioOpOpen: false,
+        audioOutOpOpen: false,
+        screencastOpOpen: false
+      })
+    }
+  }
+
+  private openVideoOp(): void {
+    if (this.videoopclean) clearTimeout(this.videoopclean)
+    this.setState({ videoOpOpen: true })
+    this.videoopclean = setTimeout(() => {
+      this.closeVideoOp()
+    }, 15000)
+  }
+
+  private closeVideoOp(): void {
+    if (this.videoopclean) {
+      clearTimeout(this.videoopclean)
+      this.videoopclean = undefined
+    }
+    this.setState({ videoOpOpen: false })
+  }
+
+  private openAudioOp(): void {
+    if (this.audioopclean) clearTimeout(this.audioopclean)
+    this.setState({ audioOpOpen: true })
+    this.audioopclean = setTimeout(() => {
+      this.closeAudioOp()
+    }, 15000)
+  }
+
+  private closeAudioOp(): void {
+    if (this.audioopclean) {
+      clearTimeout(this.audioopclean)
+      this.audioopclean = undefined
+    }
+    this.setState({ audioOpOpen: false })
+  }
+
+  private openAudioOutOp(): void {
+    if (this.audiooutopclean) clearTimeout(this.audiooutopclean)
+    this.setState({ audioOutOpOpen: true })
+    this.audiooutopclean = setTimeout(() => {
+      this.closeAudioOutOp()
+    }, 15000)
+  }
+
+  private closeAudioOutOp(): void {
+    if (this.audiooutopclean) {
+      clearTimeout(this.audiooutopclean)
+      this.audiooutopclean = undefined
+    }
+    this.setState({ audioOutOpOpen: false })
+  }
+
+  private openScreencastOp(): void {
+    if (this.screencastopclean) clearTimeout(this.screencastopclean)
+    this.setState({ screencastOpOpen: true })
+    this.screencastopclean = setTimeout(() => {
+      this.closeScreencastOp()
+    }, 10000)
+  }
+
+  private closeScreencastOp(): void {
+    if (this.screencastopclean) {
+      clearTimeout(this.screencastopclean)
+      this.screencastopclean = undefined
+    }
+    this.setState({ screencastOpOpen: false })
   }
 
   private transportStateUpdate(state: AVTransportStatus): void {
@@ -383,6 +488,10 @@ export class VideoControl extends Component<
   }
 
   componentWillUnmount(): void {
+    if (this.videoopclean) clearTimeout(this.videoopclean)
+    if (this.audioopclean) clearTimeout(this.audioopclean)
+    if (this.audiooutopclean) clearTimeout(this.audiooutopclean)
+    if (this.screencastopclean) clearTimeout(this.screencastopclean)
     navigator.mediaDevices.ondevicechange = null
     if (this.state.camera) {
       this.state.camera.close()
@@ -472,6 +581,12 @@ export class VideoControl extends Component<
         }
         if (this.props.avStateHook) this.props.avStateHook(this.avstate)
       }
+    }
+    if (
+      prevProps.nobuttonbar !== this.props.nobuttonbar ||
+      prevState.tvoff !== this.state.tvoff
+    ) {
+      this.closeAllOverlays()
     }
     if (
       prevState.camBackgroundRemColor !== this.state.camBackgroundRemColor ||
@@ -640,7 +755,7 @@ export class VideoControl extends Component<
 
   private setVideoSrc(id: string, nosave?: boolean): void {
     console.log('setVideoSrc', id)
-    if (this.videoop) this.videoop.hide()
+    this.closeVideoOp()
     try {
       if (this.state.camera) this.state.camera.switchCamera(id, nosave)
     } catch (error) {
@@ -651,7 +766,7 @@ export class VideoControl extends Component<
 
   private setAudioSrc(id: string, nosave?: boolean): void {
     console.log('setAudioSrc', id)
-    if (this.audioop) this.audioop.hide()
+    this.closeAudioOp()
     try {
       if (this.state.microphone)
         this.state.microphone.switchMicrophone(id, nosave)
@@ -663,7 +778,7 @@ export class VideoControl extends Component<
 
   private setAudioOut(id: string, nosave?: boolean): void {
     console.log('setAudioOut', id)
-    if (this.audiooutop) this.audiooutop.hide()
+    this.closeAudioOutOp()
     try {
       const avinterf =
         this.avinterf || (this.avinterf = AVInterface.getInterface())
@@ -684,28 +799,31 @@ export class VideoControl extends Component<
       if (typeof label === 'string' && label !== '') return label
       return replTitle + ' ' + index
     }
-    const videosrc: DeviceDropdownOption[] = devices
-      .filter((el) => el.kind === 'videoinput')
-      .map((el, index) => ({
-        label: labelGenerator(el.label, index, 'Video Input'),
-        deviceId: el.deviceId
-      }))
+    const buildSelectOptions = (
+      kind: MediaDeviceInfo['kind'],
+      replTitle: string
+    ): DeviceSelectOption[] => {
+      const seen = new Set<string>()
+      const options: DeviceSelectOption[] = []
+      devices
+        .filter((el) => el.kind === kind)
+        .forEach((el, index) => {
+          if (seen.has(el.deviceId)) return
+          seen.add(el.deviceId)
+          options.push({
+            label: labelGenerator(el.label, index, replTitle),
+            value: el.deviceId
+          })
+        })
+      return options
+    }
+    const videosrc = buildSelectOptions('videoinput', 'Video Input')
     console.log('videosrc', videosrc)
     console.log('videoid', this.state.videoid)
-    const audiosrc: DeviceDropdownOption[] = devices
-      .filter((el) => el.kind === 'audioinput')
-      .map((el, index) => ({
-        label: labelGenerator(el.label, index, 'Audio Input'),
-        deviceId: el.deviceId
-      }))
+    const audiosrc = buildSelectOptions('audioinput', 'Audio Input')
     console.log('audiosrc', audiosrc)
     console.log('audioid', this.state.audioid)
-    const audioout: DeviceDropdownOption[] = devices
-      .filter((el) => el.kind === 'audiooutput')
-      .map((el, index) => ({
-        label: labelGenerator(el.label, index, 'Audio Output'),
-        deviceId: el.deviceId
-      }))
+    const audioout = buildSelectOptions('audiooutput', 'Audio Output')
     console.log('audioout', audioout, devices)
     console.log('audiooutid', this.state.audiooutid)
 
@@ -713,30 +831,7 @@ export class VideoControl extends Component<
       .camBackgroundRemOff
       ? 'off'
       : this.state.camBackgroundRemType
-    const backRemOptions: BackgroundRemoveOption[] = [
-      { label: 'Off', value: 'off' },
-      { label: 'Blur', value: 'blur' },
-      { label: 'Color', value: 'color' }
-    ]
-
-    const backgroundRemoveTemplate = (
-      option: BackgroundRemoveOption
-    ): React.ReactElement => {
-      if (option.value === 'color')
-        return (
-          <ColorPicker
-            className='p-m-r-2 bgColorPicker'
-            value={Color(this.state.camBackgroundRemColor).object()}
-            format='rgb'
-            onChange={(e) =>
-              this.setState({
-                camBackgroundRemColor: Color(e.value).string()
-              })
-            }
-          />
-        )
-      return <span className='p-button-label p-c'>{option.label} </span>
-    }
+    const bgRgbColor = toRgbString(this.state.camBackgroundRemColor)
 
     const removeBackgroundActivated = true // deactivate as long as upstrean MediaPipe is broken
 
@@ -747,21 +842,25 @@ export class VideoControl extends Component<
         <React.Fragment>
           {(this.props.numUsers ?? 0) > 1 && (
             <React.Fragment>
-              <i className='coninfoicon pi pi-user'></i>{' '}
+              <IconUser size={16} stroke={1.5} className='coninfoicon' />{' '}
               {this.props.numUsers}{' '}
             </React.Fragment>
           )}
           {ts?.status === 'connecting' && (
-            <i className='coninfoicon pi pi-spin pi-cog'></i>
+            <IconSettings
+              size={16}
+              stroke={1.5}
+              className='coninfoicon fails-icon-spin'
+            />
           )}
           {ts?.status === 'authenticating' && (
-            <i className='coninfoicon pi pi-key'></i>
+            <IconKey size={16} stroke={1.5} className='coninfoicon' />
           )}
           {ts?.status === 'failed' && (
-            <i className='coninfoicon pi pi-exclamation-triangle'></i>
+            <IconAlertTriangle size={16} stroke={1.5} className='coninfoicon' />
           )}
           {ts?.status === 'connected' && (
-            <i className='coninfoicon pi pi-check'></i>
+            <IconCheck size={16} stroke={1.5} className='coninfoicon' />
           )}
           {ts?.type === 'reliable-only' && (
             <React.Fragment> RO </React.Fragment>
@@ -774,127 +873,399 @@ export class VideoControl extends Component<
       )
     }
 
-    const selbuttonCls = 'p-button-primary p-button-rounded p-m-2'
-    const deselbuttonCls = 'p-button-secondary p-button-rounded p-m-2'
     const suppMedia = this.state.supportedMedia
     const buttonbar = (
       <React.Fragment>
         {suppMedia.videoin && !this.props.receiveOnly && (
-          <Button
-            icon={
-              <FontAwesomeIcon
-                icon={this.state.cameramuted ? faVideoSlash : faVideo}
-              />
-            }
-            id='bt-video'
-            className={this.state.cameramuted ? deselbuttonCls : selbuttonCls}
-            onClick={(e) => {
-              if (this.vophid) {
-                this.videoop?.show(e, e.currentTarget)
-                if (this.videoopclean) clearTimeout(this.videoopclean)
-                this.videoopclean = setTimeout(() => {
-                  clearTimeout(this.videoopclean)
-                  if (!this.vophid) this.videoop?.hide()
-                }, 15000)
-              }
-              if (!this.vophid || this.state.cameramuted) this.camToggle()
+          <Popover
+            opened={Boolean(this.state.videoOpOpen)}
+            onChange={(opened) => {
+              if (!opened) this.closeVideoOp()
             }}
-          ></Button>
+            withinPortal
+            zIndex={500}
+            shadow='md'
+          >
+            <Popover.Target>
+              <ActionIcon
+                id='bt-video'
+                aria-label='Camera'
+                variant='filled'
+                color={
+                  this.state.cameramuted ? 'failsSecondary' : 'failsPrimary'
+                }
+                radius='xl'
+                size='2.357rem'
+                className='p-m-2'
+                onClick={() => {
+                  const wasClosed = !this.state.videoOpOpen
+                  if (wasClosed) {
+                    this.openVideoOp()
+                  }
+                  if (!wasClosed || this.state.cameramuted) this.camToggle()
+                }}
+              >
+                <FontAwesomeIcon
+                  icon={this.state.cameramuted ? faVideoSlash : faVideo}
+                />
+              </ActionIcon>
+            </Popover.Target>
+            <Popover.Dropdown>
+              Select videosource: <br />
+              <Select
+                value={this.state.videoid ?? null}
+                data={videosrc}
+                onChange={(val) => {
+                  if (val !== null) this.setVideoSrc(val)
+                }}
+                placeholder='Select a video source'
+                comboboxProps={{ withinPortal: false }}
+                style={{ maxWidth: '10vw' }}
+              />{' '}
+              <br />
+              {removeBackgroundActivated && (
+                <React.Fragment>
+                  Remove background:
+                  <div style={{ marginTop: '4px' }}>
+                    <Button.Group>
+                      <Button
+                        size='sm'
+                        color='failsPrimary'
+                        variant={
+                          backgroundRemove === 'off' ? 'filled' : 'default'
+                        }
+                        onClick={() =>
+                          this.setState({ camBackgroundRemOff: true })
+                        }
+                      >
+                        Off
+                      </Button>
+                      <Button
+                        size='sm'
+                        color='failsPrimary'
+                        variant={
+                          backgroundRemove === 'blur' ? 'filled' : 'default'
+                        }
+                        onClick={() =>
+                          this.setState({
+                            camBackgroundRemOff: false,
+                            camBackgroundRemType: 'blur'
+                          })
+                        }
+                      >
+                        Blur
+                      </Button>
+                      <Button
+                        size='sm'
+                        color='failsPrimary'
+                        aria-label='Background color'
+                        variant={
+                          backgroundRemove === 'color' ? 'filled' : 'default'
+                        }
+                        onClick={() =>
+                          this.setState({
+                            camBackgroundRemOff: false,
+                            camBackgroundRemType: 'color'
+                          })
+                        }
+                      >
+                        <ColorSwatch color={bgRgbColor} size={16} radius='xs' />
+                      </Button>
+                    </Button.Group>
+                    {backgroundRemove === 'color' && (
+                      <div style={{ marginTop: '8px' }}>
+                        <ColorPicker
+                          format='rgb'
+                          value={bgRgbColor}
+                          onChange={(val) =>
+                            this.setState({
+                              camBackgroundRemColor: val
+                            })
+                          }
+                        />
+                      </div>
+                    )}
+                  </div>
+                </React.Fragment>
+              )}
+              {this.state.cameraPermit === 'prompt' && (
+                <div style={{ width: '10vw', minWidth: '200px' }}>
+                  <b>
+                    Please grant in the browser prompt access to the camera!
+                  </b>
+                  <br />
+                  (The icon left in the address bar opens a pop-up, where you
+                  can manually grant FAILS permissions)
+                </div>
+              )}
+              {this.state.cameraPermit === 'denied' && (
+                <div style={{ width: '10vw', minWidth: '200px' }}>
+                  <b>
+                    Access to the camera is currently denied! Please change the
+                    setting for this page.
+                  </b>{' '}
+                  <br />
+                  (The icon left in the address bar opens a pop-up, where you
+                  can manually grant FAILS permissions)
+                </div>
+              )}
+            </Popover.Dropdown>
+          </Popover>
         )}
         {suppMedia.videoout && (
-          <Button
-            icon={<FontAwesomeIcon icon={faTv} />}
+          <ActionIcon
             id='bt-tv'
-            className={this.state.tvoff ? deselbuttonCls : selbuttonCls}
+            aria-label='Video playback'
+            variant='filled'
+            color={this.state.tvoff ? 'failsSecondary' : 'failsPrimary'}
+            radius='xl'
+            size='2.357rem'
+            className='p-m-2'
             onClick={() => {
               this.tvToggle()
             }}
-          ></Button>
+          >
+            <FontAwesomeIcon icon={faTv} />
+          </ActionIcon>
         )}
         {suppMedia.audioin && !this.props.receiveOnly && (
-          <Button
-            icon={
-              <FontAwesomeIcon
-                icon={
-                  this.state.micmuted ? faMicrophoneAltSlash : faMicrophoneAlt
-                }
-              />
-            }
-            id='bt-audio'
-            className={this.state.micmuted ? deselbuttonCls : selbuttonCls}
-            onClick={(e) => {
-              if (this.aophid) {
-                this.audioop?.show(e, e.currentTarget)
-                if (this.audioopclean) clearTimeout(this.audioopclean)
-                this.audioopclean = setTimeout(() => {
-                  clearTimeout(this.audioopclean)
-                  if (!this.aophid) this.audioop?.hide()
-                }, 15000)
-              }
-              if (!this.aophid || this.state.micmuted) this.micToggle()
+          <Popover
+            opened={Boolean(this.state.audioOpOpen)}
+            onChange={(opened) => {
+              if (!opened) this.closeAudioOp()
             }}
-          ></Button>
+            withinPortal
+            zIndex={500}
+            shadow='md'
+          >
+            <Popover.Target>
+              <ActionIcon
+                id='bt-audio'
+                aria-label='Microphone'
+                variant='filled'
+                color={this.state.micmuted ? 'failsSecondary' : 'failsPrimary'}
+                radius='xl'
+                size='2.357rem'
+                className='p-m-2'
+                onClick={() => {
+                  const wasClosed = !this.state.audioOpOpen
+                  if (wasClosed) {
+                    this.openAudioOp()
+                  }
+                  if (!wasClosed || this.state.micmuted) this.micToggle()
+                }}
+              >
+                <FontAwesomeIcon
+                  icon={
+                    this.state.micmuted ? faMicrophoneAltSlash : faMicrophoneAlt
+                  }
+                />
+              </ActionIcon>
+            </Popover.Target>
+            <Popover.Dropdown>
+              Select audiosource: <br />
+              <Select
+                value={this.state.audioid ?? null}
+                data={audiosrc}
+                onChange={(val) => {
+                  if (val !== null) this.setAudioSrc(val)
+                }}
+                placeholder='Select an audio source'
+                comboboxProps={{ withinPortal: false }}
+                style={{ maxWidth: '10vw' }}
+              />
+              {this.state.microPermit === 'prompt' && (
+                <div style={{ width: '10vw', minWidth: '200px' }}>
+                  <b>
+                    Please grant in the browser prompt access to the microphone!
+                  </b>
+                  <br />
+                  (The icon left in the address bar opens a pop-up, where you
+                  can manually grant FAILS permissions)
+                </div>
+              )}
+              {this.state.microPermit === 'denied' && (
+                <div style={{ width: '10vw', minWidth: '200px' }}>
+                  <b>
+                    Access to the microphone is currently denied! Please change
+                    the setting for this page.
+                  </b>{' '}
+                  <br />
+                  (The icon left in the address bar opens a pop-up, where you
+                  can manually grant FAILS permissions)
+                </div>
+              )}
+            </Popover.Dropdown>
+          </Popover>
         )}
         {suppMedia.audioout && !this.props.sendOnly && (
-          <Button
-            icon={
-              <FontAwesomeIcon
-                icon={this.state.spkmuted ? faVolumeXmark : faVolumeHigh}
-              />
-            }
-            id='bt-audioout'
-            className={this.state.spkmuted ? deselbuttonCls : selbuttonCls}
-            onClick={(e) => {
-              if (this.aopohid && AVInterface.canSwitchSpeaker()) {
-                this.audiooutop?.show(e, e.currentTarget)
-                if (this.audiooutopclean) clearTimeout(this.audiooutopclean)
-                this.audiooutopclean = setTimeout(() => {
-                  clearTimeout(this.audiooutopclean)
-                  if (!this.aopohid) this.audiooutop?.hide()
-                }, 15000)
-              }
-              if (
-                !this.aopohid ||
-                this.state.spkmuted ||
-                !AVInterface.canSwitchSpeaker()
-              )
-                this.speakerToggle()
+          <Popover
+            opened={Boolean(this.state.audioOutOpOpen)}
+            onChange={(opened) => {
+              if (!opened) this.closeAudioOutOp()
             }}
-          ></Button>
+            withinPortal
+            zIndex={500}
+            shadow='md'
+          >
+            <Popover.Target>
+              <ActionIcon
+                id='bt-audioout'
+                aria-label='Speaker'
+                variant='filled'
+                color={this.state.spkmuted ? 'failsSecondary' : 'failsPrimary'}
+                radius='xl'
+                size='2.357rem'
+                className='p-m-2'
+                onClick={() => {
+                  const wasClosed = !this.state.audioOutOpOpen
+                  if (wasClosed && AVInterface.canSwitchSpeaker()) {
+                    this.openAudioOutOp()
+                  }
+                  if (
+                    !wasClosed ||
+                    this.state.spkmuted ||
+                    !AVInterface.canSwitchSpeaker()
+                  )
+                    this.speakerToggle()
+                }}
+              >
+                <FontAwesomeIcon
+                  icon={this.state.spkmuted ? faVolumeXmark : faVolumeHigh}
+                />
+              </ActionIcon>
+            </Popover.Target>
+            <Popover.Dropdown>
+              Select audiooutput: <br />
+              <Select
+                value={this.state.audiooutid ?? null}
+                data={audioout}
+                onChange={(val) => {
+                  if (val !== null) this.setAudioOut(val)
+                }}
+                placeholder='Select an audio output'
+                comboboxProps={{ withinPortal: false }}
+                style={{ maxWidth: '10vw' }}
+              />
+            </Popover.Dropdown>
+          </Popover>
         )}
         {suppMedia.screencastin &&
           !this.props.noScreencast &&
           !this.props.receiveOnly && (
-            <Button
-              icon={fiScreenCast}
-              id='bt-screencast'
-              className={
-                !this.state.screencast || this.state.screencastMute
-                  ? deselbuttonCls
-                  : selbuttonCls
-              }
-              onClick={(e) => {
-                if (this.scophid) {
-                  this.screencastop?.show(e, e.currentTarget)
-                  if (this.screencastopclean)
-                    clearTimeout(this.screencastopclean)
-                  this.screencastopclean = setTimeout(() => {
-                    clearTimeout(this.screencastopclean)
-                    if (!this.scophid) this.screencastop?.hide()
-                  }, 10000)
-                  const avinterf =
-                    this.avinterf ||
-                    (this.avinterf = AVInterface.getInterface())
-                  avinterf
-                    ?.getAVDevices()
-                    .then((avdevices) => this.setState({ avdevices }))
-                    .catch((error: unknown) =>
-                      console.log('Problem getavdevices', error)
-                    )
-                }
-                // TODO if (!this.scophid || this.state.cameramuted?) this.camToggle()
+            <Popover
+              opened={Boolean(this.state.screencastOpOpen)}
+              onChange={(opened) => {
+                if (!opened) this.closeScreencastOp()
               }}
-            ></Button>
+              withinPortal
+              zIndex={500}
+              shadow='md'
+            >
+              <Popover.Target>
+                <ActionIcon
+                  id='bt-screencast'
+                  aria-label='Screencast'
+                  variant='filled'
+                  color={
+                    !this.state.screencast || this.state.screencastMute
+                      ? 'failsSecondary'
+                      : 'failsPrimary'
+                  }
+                  radius='xl'
+                  size='2.357rem'
+                  className='p-m-2'
+                  onClick={() => {
+                    if (!this.state.screencastOpOpen) {
+                      this.openScreencastOp()
+                      const avinterf =
+                        this.avinterf ||
+                        (this.avinterf = AVInterface.getInterface())
+                      avinterf
+                        ?.getAVDevices()
+                        .then((avdevices) => this.setState({ avdevices }))
+                        .catch((error: unknown) =>
+                          console.log('Problem getavdevices', error)
+                        )
+                    }
+                    // TODO if (!this.scophid || this.state.cameramuted?) this.camToggle()
+                  }}
+                >
+                  {fiScreenCast()}
+                </ActionIcon>
+              </Popover.Target>
+              <Popover.Dropdown>
+                {this.state.screencastMute && (
+                  <React.Fragment>
+                    <div className='p-d-flex p-jc-center p-ai-center'>
+                      <span style={{ marginRight: '5px' }}>
+                        Share your screen:
+                      </span>
+                      <Button
+                        color='failsPrimary'
+                        variant='filled'
+                        radius='xl'
+                        className='p-m-2'
+                        key='bt-screen-share'
+                        leftSection={fiScreenCast()}
+                        onClick={() => {
+                          this.closeScreencastOp()
+                          this.startScreencast({ desktopElement: true })
+                        }}
+                      >
+                        Select source
+                      </Button>
+                    </div>
+                    <br />
+                    <div style={{ display: 'flex', alignItems: 'center' }}>
+                      <Select
+                        value={this.state.screencastid ?? null}
+                        data={videosrc}
+                        onChange={(val) =>
+                          this.setState({ screencastid: val ?? undefined })
+                        }
+                        placeholder='Select a video source'
+                        comboboxProps={{ withinPortal: false }}
+                        style={{ maxWidth: '10vw' }}
+                      />
+                      <Button
+                        color='failsPrimary'
+                        variant='filled'
+                        radius='xl'
+                        className='p-m-2'
+                        key='bt-camera-share'
+                        leftSection={<FontAwesomeIcon icon={faVideo} />}
+                        onClick={() => {
+                          this.closeScreencastOp()
+                          this.startScreencast({
+                            videoDevice: this.state.screencastid
+                          })
+                        }}
+                        disabled={!this.state.screencastid}
+                      >
+                        Cast video
+                      </Button>{' '}
+                    </div>
+                  </React.Fragment>
+                )}
+                {!this.state.screencastMute && (
+                  <Button
+                    color='failsPrimary'
+                    variant='filled'
+                    radius='xl'
+                    className='p-m-2'
+                    key='bt-screen-share'
+                    leftSection={fiScreenCast()}
+                    onClick={() => {
+                      this.closeScreencastOp()
+                      this.stopScreencast()
+                    }}
+                  >
+                    Stop casting
+                  </Button>
+                )}
+              </Popover.Dropdown>
+            </Popover>
           )}
       </React.Fragment>
     )
@@ -939,211 +1310,19 @@ export class VideoControl extends Component<
             suppMedia.audioout) &&
           !this.props.nobuttonbar && (
             <React.Fragment>
-              <div className='buttonbar'>{buttonbar}</div>
+              <div
+                className='buttonbar'
+                style={
+                  this.hasOpenOverlay()
+                    ? { opacity: 1, transitionDelay: '0s' }
+                    : undefined
+                }
+              >
+                {buttonbar}
+              </div>
               <div className='coninfo'>{coninfo}</div>
             </React.Fragment>
           )}
-        <OverlayPanel
-          ref={(el) => {
-            this.videoop = el
-          }}
-          onShow={() => {
-            this.vophid = false
-          }}
-          onHide={() => {
-            if (this.videoopclean) clearTimeout(this.videoopclean)
-            this.vophid = true
-          }}
-        >
-          Select videosource: <br />
-          <Dropdown
-            optionLabel='label'
-            optionValue='deviceId'
-            value={this.state.videoid}
-            options={videosrc}
-            onChange={(e) => this.setVideoSrc(e.value)}
-            placeholder='Select a video source'
-            style={{ maxWidth: '10vw' }}
-          />{' '}
-          <br />
-          {removeBackgroundActivated && (
-            <React.Fragment>
-              Remove background:
-              <SelectButton
-                value={backgroundRemove}
-                itemTemplate={backgroundRemoveTemplate}
-                onChange={(e) => {
-                  if (e.value === 'off')
-                    this.setState({ camBackgroundRemOff: true })
-                  else if (e.value === 'color')
-                    this.setState({
-                      camBackgroundRemOff: false,
-                      camBackgroundRemType: 'color'
-                    })
-                  else if (e.value === 'blur')
-                    this.setState({
-                      camBackgroundRemOff: false,
-                      camBackgroundRemType: 'blur'
-                    })
-                }}
-                options={backRemOptions}
-              />
-            </React.Fragment>
-          )}
-          {this.state.cameraPermit === 'prompt' && (
-            <div style={{ width: '10vw', minWidth: '200px' }}>
-              <b>Please grant in the browser prompt access to the camera!</b>
-              <br />
-              (The icon left in the address bar opens a pop-up, where you can
-              manually grant FAILS permissions)
-            </div>
-          )}
-          {this.state.cameraPermit === 'denied' && (
-            <div style={{ width: '10vw', minWidth: '200px' }}>
-              <b>
-                Access to the camera is currently denied! Please change the
-                setting for this page.
-              </b>{' '}
-              <br />
-              (The icon left in the address bar opens a pop-up, where you can
-              manually grant FAILS permissions)
-            </div>
-          )}
-        </OverlayPanel>
-        <OverlayPanel
-          ref={(el) => {
-            this.audioop = el
-          }}
-          onShow={() => {
-            this.aophid = false
-          }}
-          onHide={() => {
-            this.aophid = true
-            if (this.audioopclean) clearTimeout(this.audioopclean)
-          }}
-        >
-          Select audiosource: <br />
-          <Dropdown
-            optionLabel='label'
-            optionValue='deviceId'
-            value={this.state.audioid}
-            options={audiosrc}
-            onChange={(e) => this.setAudioSrc(e.value)}
-            placeholder='Select an audio source'
-            style={{ maxWidth: '10vw' }}
-          />
-          {this.state.microPermit === 'prompt' && (
-            <div style={{ width: '10vw', minWidth: '200px' }}>
-              <b>
-                Please grant in the browser prompt access to the microphone!
-              </b>
-              <br />
-              (The icon left in the address bar opens a pop-up, where you can
-              manually grant FAILS permissions)
-            </div>
-          )}
-          {this.state.microPermit === 'denied' && (
-            <div style={{ width: '10vw', minWidth: '200px' }}>
-              <b>
-                Access to the microphone is currently denied! Please change the
-                setting for this page.
-              </b>{' '}
-              <br />
-              (The icon left in the address bar opens a pop-up, where you can
-              manually grant FAILS permissions)
-            </div>
-          )}
-        </OverlayPanel>
-        <OverlayPanel
-          ref={(el) => {
-            this.audiooutop = el
-          }}
-          onShow={() => {
-            this.aopohid = false
-          }}
-          onHide={() => {
-            this.aopohid = true
-            if (this.audiooutopclean) clearTimeout(this.audiooutopclean)
-          }}
-        >
-          Select audiooutput: <br />
-          <Dropdown
-            optionLabel='label'
-            optionValue='deviceId'
-            value={this.state.audiooutid}
-            options={audioout}
-            onChange={(e) => this.setAudioOut(e.value)}
-            placeholder='Select an audio output'
-            style={{ maxWidth: '10vw' }}
-          />
-        </OverlayPanel>
-        <OverlayPanel
-          ref={(el) => {
-            this.screencastop = el
-          }}
-          onShow={() => {
-            this.scophid = false
-          }}
-          onHide={() => {
-            if (this.screencastopclean) clearTimeout(this.screencastopclean)
-            this.scophid = true
-          }}
-        >
-          {this.state.screencastMute && (
-            <React.Fragment>
-              <div className='p-d-flex p-jc-center p-ai-center'>
-                <span style={{ marginRight: '5px' }}>Share your screen:</span>
-                <Button
-                  className='p-button-primary p-button-rounded p-m-2'
-                  key='bt-screen-share'
-                  icon={fiScreenCast}
-                  label='Select source'
-                  onClick={() => {
-                    this.screencastop?.hide()
-                    this.startScreencast({ desktopElement: true })
-                  }}
-                />
-              </div>
-              <br />
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <Dropdown
-                  optionLabel='label'
-                  optionValue='deviceId'
-                  value={this.state.screencastid}
-                  options={videosrc}
-                  onChange={(e) => this.setState({ screencastid: e.value })}
-                  placeholder='Select a video source'
-                  style={{ maxWidth: '10vw' }}
-                />
-                <Button
-                  className='p-button-primary p-button-rounded p-m-2'
-                  key='bt-camera-share'
-                  icon={<FontAwesomeIcon icon={faVideo} />}
-                  label='Cast video'
-                  onClick={() => {
-                    this.screencastop?.hide()
-                    this.startScreencast({
-                      videoDevice: this.state.screencastid
-                    })
-                  }}
-                  disabled={!this.state.screencastid}
-                />{' '}
-              </div>
-            </React.Fragment>
-          )}
-          {!this.state.screencastMute && (
-            <Button
-              className='p-button-primary p-button-rounded p-m-2'
-              key='bt-screen-share'
-              icon={fiScreenCast}
-              label='Stop casting'
-              onClick={() => {
-                this.screencastop?.hide()
-                this.stopScreencast()
-              }}
-            />
-          )}
-        </OverlayPanel>
       </React.Fragment>
     )
   }

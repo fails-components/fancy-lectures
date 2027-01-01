@@ -19,8 +19,7 @@
 // eslint-disable-next-line import/extensions
 import sha1 from 'tiny-hashes/sha1'
 import React, { Component, Fragment } from 'react'
-// eslint-disable-next-line import/extensions
-import { Tooltip } from 'primereact/tooltip'
+import { CloseButton, Popover, Tooltip } from '@mantine/core'
 import {
   faMaximize,
   faArrowsAlt,
@@ -31,11 +30,16 @@ import {
   faArrowsLeftRight,
   faChevronUp
 } from '@fortawesome/free-solid-svg-icons'
+import {
+  IconDownload,
+  IconInfoCircle,
+  IconLock,
+  IconLockOpen,
+  IconX
+} from '@tabler/icons-react'
 import { fiSteer } from '../icons/icons.tsx'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { JupyterEdit } from '@fails-components/jupyter-react-edit'
-// eslint-disable-next-line import/extensions
-import { OverlayPanel } from 'primereact/overlaypanel'
 import powerByJupyterLogo from '../jupyterlogo/poweredbyjupyter-square-lightbg.svg'
 import fileDownload from 'js-file-download'
 import type {
@@ -63,7 +67,7 @@ type JupyterEditStateUpdate = Parameters<
 >[0]
 
 export interface AppletButtonProps {
-  icon?: string | React.ReactNode | (() => React.ReactNode)
+  icon?: React.ReactNode | (() => React.ReactNode)
   selected?: boolean
   hide?: boolean
   tooltip?: string | false
@@ -185,6 +189,7 @@ export interface JupyterHubletState {
   movepos?: PointerPoint
   resize?: ResizeDelta
   jupyterState?: JupyterEditStateUpdate
+  jupyterInfoOpen?: boolean
 }
 
 export class AppletButton extends Component<AppletButtonProps> {
@@ -200,18 +205,13 @@ export class AppletButton extends Component<AppletButtonProps> {
   }
 
   public render(): React.ReactElement {
-    let icon: React.ReactNode
+    const icon: React.ReactNode =
+      typeof this.props.icon === 'function'
+        ? this.props.icon()
+        : this.props.icon
     const style: React.CSSProperties = {}
-    let iconclassname: string | undefined
-    if (typeof this.props.icon === 'string') {
-      iconclassname = this.props.icon
-    } else if (typeof this.props.icon === 'function') {
-      icon = this.props.icon()
-    } else {
-      icon = this.props.icon
-    }
     if (this.props.hide) style.visibility = 'hidden'
-    return (
+    const btn = (
       <button
         className={
           this.props.selected
@@ -226,18 +226,23 @@ export class AppletButton extends Component<AppletButtonProps> {
         onPointerUp={this.props.onPointerUp}
       >
         {icon}
-        {iconclassname && <span className={iconclassname}></span>}
-        {this.props.tooltip && (
-          <Tooltip
-            target={this.buttonRef.current ?? undefined}
-            content={this.props.tooltip}
-            className='teal-tooltip'
-            position='top'
-            showDelay={1000}
-          />
-        )}
       </button>
     )
+    if (this.props.tooltip) {
+      return (
+        <Tooltip
+          label={this.props.tooltip}
+          color='#009688'
+          position='top'
+          openDelay={1000}
+          zIndex={1400}
+          withArrow
+        >
+          {btn}
+        </Tooltip>
+      )
+    }
+    return btn
   }
 }
 
@@ -857,7 +862,6 @@ export class JupyterHublet extends Component<
   private buttonRef: Record<MoveButtonId, React.RefObject<AppletButton | null>>
   private jupyteredit: React.RefObject<JupyterEdit | null>
   private jupytereditembedding: React.RefObject<HTMLDivElement | null>
-  private jupyterinfo: React.RefObject<OverlayPanel | null>
   private kernelStatusRef: React.RefObject<HTMLDivElement | null>
   private moveid: Partial<Record<MoveButtonId, number>>
   private movemodeactiv: Partial<Record<MoveButtonId, boolean>>
@@ -879,7 +883,6 @@ export class JupyterHublet extends Component<
     }
     this.jupyteredit = React.createRef<JupyterEdit>()
     this.jupytereditembedding = React.createRef<HTMLDivElement>()
-    this.jupyterinfo = React.createRef<OverlayPanel>()
     this.kernelStatusRef = React.createRef<HTMLDivElement>()
     this.moveid = {}
     this.movemodeactiv = {}
@@ -1497,7 +1500,13 @@ export class JupyterHublet extends Component<
           <div style={{ position: 'absolute', right: '0px', bottom: '0px' }}>
             {!this.props.isnotepad && (
               <AppletButton
-                icon={!this.state.appLocked ? 'pi pi-lock-open' : 'pi pi-lock'}
+                icon={
+                  !this.state.appLocked ? (
+                    <IconLockOpen size={18} stroke={1.5} aria-hidden='true' />
+                  ) : (
+                    <IconLock size={18} stroke={1.5} aria-hidden='true' />
+                  )
+                }
                 key='lockbutton'
                 tooltip='Unlock/Lock to instructors applet state'
                 onClick={() => {
@@ -1508,7 +1517,9 @@ export class JupyterHublet extends Component<
             {this.state.jupyterState?.dirty &&
               this.props.appids?.appid === notebookEditPseudoAppid && (
                 <AppletButton
-                  icon='pi pi-download'
+                  icon={
+                    <IconDownload size={18} stroke={1.5} aria-hidden='true' />
+                  }
                   key='downloadbutton'
                   tooltip='Download jupyter notebook'
                   onClick={async () => {
@@ -1542,14 +1553,73 @@ export class JupyterHublet extends Component<
                   tooltip='Create picture from applet'
                 />
               )}
-            <AppletButton
-              icon={'pi pi-info-circle'}
-              key='infobutton'
-              onClick={(e) => {
-                this.jupyterinfo?.current?.toggle?.(e)
-              }}
-              tooltip='Info about applet and license'
-            />
+            <Popover
+              opened={Boolean(this.state.jupyterInfoOpen)}
+              onChange={(opened) => this.setState({ jupyterInfoOpen: opened })}
+              withinPortal
+              zIndex={500}
+              shadow='md'
+              withArrow
+            >
+              <Popover.Target>
+                <span style={{ display: 'inline-flex' }}>
+                  <AppletButton
+                    icon={
+                      <IconInfoCircle
+                        size={18}
+                        stroke={1.5}
+                        aria-hidden='true'
+                      />
+                    }
+                    key='infobutton'
+                    onClick={() => {
+                      this.setState((state) => ({
+                        jupyterInfoOpen: !state.jupyterInfoOpen
+                      }))
+                    }}
+                    tooltip='Info about applet and license'
+                  />
+                </span>
+              </Popover.Target>
+              <Popover.Dropdown
+                className='tbChild'
+                style={{ maxWidth: '420px' }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <CloseButton
+                    size='sm'
+                    onClick={() => this.setState({ jupyterInfoOpen: false })}
+                  />
+                </div>
+                <h3 style={{ marginTop: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
+                    <img
+                      src={powerByJupyterLogo}
+                      style={{ width: '60px', marginLeft: '5px' }}
+                      alt='powered by jupyter logo'
+                    />
+                    <div style={{ marginLeft: '10px', textAlign: 'left' }}>
+                      FAILS&apos; apps and jupyter notebook support are powered
+                      by Jupyter Jupyter Lite{' '}
+                    </div>
+                  </div>
+                </h3>
+                Build upon the shoulders of giants, see{' '}
+                <button
+                  onClick={() => {
+                    if (this.jupyteredit.current) {
+                      this.jupyterLicense()
+                    }
+                  }}
+                  className='link-button'
+                >
+                  {' '}
+                  OSS attribution and licensing{' '}
+                </button>{' '}
+                for jupyter related content.
+                <br /> <br />
+              </Popover.Dropdown>
+            </Popover>
 
             <AppletButton
               icon={<FontAwesomeIcon icon={faMaximize} />}
@@ -1580,23 +1650,24 @@ export class JupyterHublet extends Component<
               onPointerUp={(event) => this.onPointerUp('move', event)}
             />
             <div className='appletHeadingText'>{heading || 'Loading...'}</div>
-            <div
-              ref={this.kernelStatusRef}
-              className={
-                'appletKernelStatus appletKernelStatus' +
-                this.state.kernelStatus
-              }
+            <Tooltip
+              label={'Kernel state: ' + this.state.kernelStatus}
+              color='#009688'
+              position='top'
+              openDelay={1000}
+              zIndex={1400}
+              withArrow
             >
-              <Tooltip
-                target={this.kernelStatusRef.current ?? undefined}
-                content={'Kernel state: ' + this.state.kernelStatus}
-                className='teal-tooltip'
-                position='top'
-                showDelay={1000}
+              <div
+                ref={this.kernelStatusRef}
+                className={
+                  'appletKernelStatus appletKernelStatus' +
+                  this.state.kernelStatus
+                }
               />
-            </div>
+            </Tooltip>
             <AppletButton
-              icon={'pi pi-times'}
+              icon={<IconX size={18} stroke={1.5} aria-hidden='true' />}
               key='closebutton'
               hide={!(master && this.props.closeApp)}
               onClick={() => {
@@ -1797,36 +1868,6 @@ export class JupyterHublet extends Component<
             <FontAwesomeIcon icon={faChevronUp} />
           </div>
         </div>
-
-        <OverlayPanel className='tbChild' ref={this.jupyterinfo} showCloseIcon>
-          <h3>
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              <img
-                src={powerByJupyterLogo}
-                style={{ width: '60px', marginLeft: '5px' }}
-                alt='powered by jupyter logo'
-              />
-              <div style={{ marginLeft: '10px', textAlign: 'left' }}>
-                FAILS&apos; apps and jupyter notebook support are powered by
-                Jupyter Jupyter Lite{' '}
-              </div>
-            </div>
-          </h3>
-          Build upon the shoulders of giants, see{' '}
-          <button
-            onClick={() => {
-              if (this.jupyteredit.current) {
-                this.jupyterLicense()
-              }
-            }}
-            className='link-button'
-          >
-            {' '}
-            OSS attribution and licensing{' '}
-          </button>{' '}
-          for jupyter related content.
-          <br /> <br />
-        </OverlayPanel>
       </Fragment>
     )
   }

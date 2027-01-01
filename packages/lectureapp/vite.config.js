@@ -40,7 +40,20 @@ export default defineConfig(() => {
         '@fails-components/drawobjects': path.resolve(
           dirname,
           '../drawobjects/src/drawobjects.ts'
-        )
+        ),
+        '@fails-components/uicommon/fails-theme.css': path.resolve(
+          dirname,
+          '../uicommon/src/fails-theme.css'
+        ),
+        '@fails-components/uicommon/latex': path.resolve(
+          dirname,
+          '../uicommon/src/latex.tsx'
+        ),
+        '@fails-components/uicommon': path.resolve(
+          dirname,
+          '../uicommon/src/index.ts'
+        ),
+        '@tabler/icons-react': '@tabler/icons-react/dist/esm/icons/index.mjs'
       }
     },
     plugins: [
@@ -117,7 +130,8 @@ export default defineConfig(() => {
           '!**/node_modules/@fails-components/avkeystore/**',
           '!**/node_modules/@fails-components/avreactwidgets/**',
           '!**/node_modules/@fails-components/data/**',
-          '!**/node_modules/@fails-components/drawobjects/**'
+          '!**/node_modules/@fails-components/drawobjects/**',
+          '!**/node_modules/@fails-components/uicommon/**'
         ]
       }
     },
@@ -132,6 +146,7 @@ export default defineConfig(() => {
         '@fails-components/avreactwidgets',
         '@fails-components/data',
         '@fails-components/drawobjects',
+        '@fails-components/uicommon',
         '@mediapipe/tasks-vision'
       ],
       include: ['pdfjs-dist', 'libav.js']

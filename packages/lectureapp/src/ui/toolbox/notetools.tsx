@@ -23,8 +23,7 @@ import {
   faUndoAlt
 } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-// eslint-disable-next-line import/extensions
-import { Button, type ButtonProps } from 'primereact/button'
+import { FailsIconButton } from '../widgets/failsiconbutton.tsx'
 import { fiMagicwand } from '../icons/icons.tsx'
 import {
   ToolHandling,
@@ -104,79 +103,77 @@ export class NoteTools extends ToolHandling<NoteToolsProps, NoteToolsState> {
   }
 
   public render(): React.JSX.Element[] {
-    const ttopts: NonNullable<ButtonProps['tooltipOptions']> = {
-      className: 'teal-tooltip',
-      position: 'top',
-      showDelay: 1000
-    }
-
-    if (!this.state.cantooltip) ttopts.disabled = true
-
+    const tooltipDisabled = !this.state.cantooltip
     const addclass = this.props.addclass ?? ''
 
-    const setclass =
-      'p-button-secondary p-button-raised p-button-rounded ' + addclass
-
-    const selbuttonclass = (cond: boolean, add?: string): string =>
-      cond
-        ? (add || '') + 'p-button-raised p-button-rounded ' + addclass
-        : 'p-button-secondary p-button-raised p-button-rounded ' + addclass
-
     const magicbutton = (
-      <Button
+      <FailsIconButton
         icon={fiMagicwand}
         tooltip='Select magically'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={8}
         onClick={() => this.selectTool(8)}
-        className={selbuttonclass(this.state.selectedButtonid === 8)}
+        color={
+          this.state.selectedButtonid === 8 ? 'failsPrimary' : 'failsSecondary'
+        }
+        className={addclass || undefined}
       />
     )
 
     const eraserbutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faEraser} />}
         tooltip='Erase'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={3}
         onClick={() => this.selectTool(3)}
-        className={selbuttonclass(this.state.selectedButtonid === 3)}
+        color={
+          this.state.selectedButtonid === 3 ? 'failsPrimary' : 'failsSecondary'
+        }
+        className={addclass || undefined}
       />
     )
 
     const markerbutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faHighlighter} />}
         tooltip='Use marker'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={4}
         onClick={() => {
           this.selectTool(4)
         }}
-        className={selbuttonclass(this.state.selectedButtonid === 4)}
+        color={
+          this.state.selectedButtonid === 4 ? 'failsPrimary' : 'failsSecondary'
+        }
+        className={addclass || undefined}
       />
     )
 
     const penbutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faPen} />}
         tooltip='Use pen, click twice for pen sizes'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={5}
         onClick={() => {
           this.selectTool(5)
         }}
-        className={selbuttonclass(this.state.selectedButtonid === 5)}
+        color={
+          this.state.selectedButtonid === 5 ? 'failsPrimary' : 'failsSecondary'
+        }
+        className={addclass || undefined}
       />
     )
     const undobutton = (
-      <Button
+      <FailsIconButton
         icon={<FontAwesomeIcon icon={faUndoAlt} />}
         tooltip='Undo last command'
-        tooltipOptions={ttopts}
+        tooltipDisabled={tooltipDisabled}
         key={9}
         onClick={this.undo}
-        className={setclass}
+        color='failsSecondary'
+        className={addclass || undefined}
       />
     )
 

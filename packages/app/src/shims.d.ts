@@ -17,18 +17,3 @@ declare module 'image-blob-reduce' {
     toBlob(blob: Blob, options?: ImageBlobReduceToBlobOptions): Promise<Blob>
   }
 }
-
-declare module 'react-dom' {
-  import type * as React from 'react'
-
-  export function render(
-    element: React.ReactElement,
-    container: Element | null,
-    callback?: () => void
-  ): void
-
-  const ReactDOM: {
-    render: typeof render
-  }
-  export default ReactDOM
-}

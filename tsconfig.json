@@ -32,6 +32,7 @@
     { "path": "./packages/config" },
     { "path": "./packages/data" },
     { "path": "./packages/drawobjects" },
+    { "path": "./packages/uicommon" },
     { "path": "./daemons/apphandler" },
     { "path": "./daemons/avsdispatcher" },
     { "path": "./daemons/authhandler" },

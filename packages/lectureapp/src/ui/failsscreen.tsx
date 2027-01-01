@@ -17,16 +17,10 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
-// eslint-disable-next-line import/extensions
-import { OverlayPanel } from 'primereact/overlaypanel'
-// eslint-disable-next-line import/extensions
-import { Sidebar } from 'primereact/sidebar'
-// eslint-disable-next-line import/extensions
-import { Toast } from 'primereact/toast'
-import type TooltipOptions from 'primereact/tooltip/tooltipoptions'
+import { IconKey, IconWindowMaximize } from '@tabler/icons-react'
+import { CloseButton, Drawer, Popover } from '@mantine/core'
 import React from 'react'
+import { FailsIconButton } from './widgets/failsiconbutton.tsx'
 import {
   AVVideoRender,
   FloatingVideo,
@@ -50,10 +44,10 @@ export interface FailsScreenState extends FailsBasisState {
   lectdetail: LectureDetailPayload | null
   lastpointermove: number
   screenmode?: FailsScreenMode
+  keyInfoOpen?: boolean
 }
 
 export class FailsScreen extends FailsBasis<FailsBasisProps, FailsScreenState> {
-  private keyinfo: OverlayPanel | null = null
   private pointerFadeInterval?: ReturnType<typeof setInterval>
 
   protected override get isscreen(): boolean {
@@ -246,48 +240,14 @@ export class FailsScreen extends FailsBasis<FailsBasisProps, FailsScreenState> {
       position: 'absolute',
       bottom: '2vh',
       right: '2vw',
-      zIndex: 101
-    }
-    const ttopts: TooltipOptions = {
-      className: 'teal-tooltip',
-      position: 'top',
-      showDelay: 1000
+      zIndex: 101,
+      display: 'flex',
+      alignItems: 'center'
     }
     return (
       <div onPointerMove={pointermove}>
-        <Toast
-          ref={(el) => {
-            this.toast = el
-          }}
-          position='top-left'
-        />
         {this.screenOverlay()}
         {this.expiredTokenDialog()}
-        <OverlayPanel
-          className='tbChild'
-          ref={(el) => {
-            this.keyinfo = el
-          }}
-          style={{ maxWidth: '40vw', maxHeight: '50vh' }}
-          showCloseIcon
-        >
-          {this.state.identobj?.masterdigest && (
-            <React.Fragment>
-              <h4> Masterkey:</h4>
-              <span
-                style={{
-                  fontFamily: 'monospace',
-                  fontVariantNumeric: 'slashed-zero'
-                }}
-              >
-                {this.state.identobj?.masterdigest}
-              </span>
-              <br></br>
-              <br></br>
-              Compare the Masterkey to verify E2E encryption.
-            </React.Fragment>
-          )}
-        </OverlayPanel>
         <NoteScreenBase
           isnotepad={false}
           showscreennumber={this.state.showscreennumber}
@@ -318,6 +278,7 @@ export class FailsScreen extends FailsBasis<FailsBasisProps, FailsScreenState> {
           noteref={this.getNoteRef}
           updateSizes={this.updateSizes}
           experimental={this.experimental()}
+          features={this.features()}
         ></NoteScreenBase>
         <div
           style={{
@@ -346,15 +307,19 @@ export class FailsScreen extends FailsBasis<FailsBasisProps, FailsScreenState> {
               ></AVVideoRender>
             )}
         </div>
-        <Sidebar
-          visible={!this.state.casttoscreens}
+        <Drawer
+          opened={!this.state.casttoscreens}
           position='top'
-          style={{ width: '100%', height: '98%', zIndex: 100 }}
-          showCloseIcon={false}
-          onHide={() => {}}
+          size='100%'
+          withCloseButton={false}
+          padding={0}
+          zIndex={100}
+          closeOnClickOutside={false}
+          closeOnEscape={false}
+          onClose={() => {}}
         >
           {this.state.screenmode && this.renderScreenText()}
-        </Sidebar>
+        </Drawer>
         {this.state.avinterfaceStarted && !this.state.avinterfaceHidden && (
           <FloatingVideo ref={this.floatvideo}>
             <VideoControl
@@ -375,35 +340,85 @@ export class FailsScreen extends FailsBasis<FailsBasisProps, FailsScreenState> {
             {!(
               this.state.avinterfaceStarted && !this.state.avinterfaceHidden
             ) && (
-              <Button
+              <FailsIconButton
                 icon={fiBroadcastStart}
                 tooltip='Startup audio/video broadcast'
                 key={17}
-                tooltipOptions={ttopts}
                 onClick={() => {
                   this.startUpAVinterface()
                 }}
-                className='p-button-primary p-button-raised p-button-rounded fadeMenu p-m-2'
+                color='failsPrimary'
+                className='fadeMenu p-m-2'
               />
             )}
 
-            <Button
-              icon='pi pi-key'
-              tooltip='Encryption key'
-              tooltipOptions={ttopts}
-              onClick={(e) => {
-                if (this.keyinfo) this.keyinfo.toggle(e)
-              }}
-              className='p-button-primary p-button-raised p-button-rounded fadeMenu p-m-2'
-            ></Button>
+            <Popover
+              opened={Boolean(this.state.keyInfoOpen)}
+              onChange={(opened) => this.setState({ keyInfoOpen: opened })}
+              withinPortal
+              zIndex={500}
+              shadow='md'
+              withArrow
+            >
+              <Popover.Target>
+                <span style={{ display: 'inline-flex' }}>
+                  <FailsIconButton
+                    icon={<IconKey size={18} stroke={1.5} aria-hidden='true' />}
+                    tooltip='Encryption key'
+                    onClick={() => {
+                      this.setState((state) => ({
+                        keyInfoOpen: !state.keyInfoOpen
+                      }))
+                    }}
+                    color='failsPrimary'
+                    className='fadeMenu p-m-2'
+                  />
+                </span>
+              </Popover.Target>
+              <Popover.Dropdown
+                className='tbChild'
+                style={{
+                  maxWidth: 'min(24rem, 90vw)',
+                  maxHeight: '50vh',
+                  overflowY: 'auto'
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <CloseButton
+                    size='sm'
+                    onClick={() => this.setState({ keyInfoOpen: false })}
+                  />
+                </div>
+                {this.state.identobj?.masterdigest && (
+                  <React.Fragment>
+                    <h4> Masterkey:</h4>
+                    <span
+                      style={{
+                        fontFamily: 'monospace',
+                        fontVariantNumeric: 'slashed-zero',
+                        display: 'block',
+                        maxWidth: '36ch'
+                      }}
+                    >
+                      {this.state.identobj?.masterdigest}
+                    </span>
+                    <br></br>
+                    <br></br>
+                    Compare the Masterkey to verify E2E encryption.
+                  </React.Fragment>
+                )}
+              </Popover.Dropdown>
+            </Popover>
 
-            <Button
-              icon='pi pi-window-maximize'
+            <FailsIconButton
+              icon={
+                <IconWindowMaximize size={18} stroke={1.5} aria-hidden='true' />
+              }
               key={1}
               tooltip='Toggle fullscreen'
-              tooltipOptions={ttopts}
               onClick={this.toggleFullscreen}
-              className='p-button-primary p-button-raised p-button-rounded fadeMenu p-m-2'
+              color='failsPrimary'
+              className='fadeMenu p-m-2'
             />
           </div>
         )}

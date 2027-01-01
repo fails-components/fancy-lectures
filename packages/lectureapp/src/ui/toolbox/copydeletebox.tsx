@@ -16,9 +16,9 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-// eslint-disable-next-line import/extensions
-import { Button, type ButtonProps } from 'primereact/button'
+import { IconCopy, IconTrash } from '@tabler/icons-react'
 import React, { Component, Fragment } from 'react'
+import { FailsIconButton } from '../widgets/failsiconbutton.tsx'
 
 export interface CopyDeleteBoxPosition {
   x: number
@@ -105,18 +105,12 @@ export class CopyDeleteBox extends Component<
   public render(): React.JSX.Element {
     let buttons: React.JSX.Element[] = []
 
-    const ttopts: ButtonProps['tooltipOptions'] = {
-      className: 'teal-tooltip',
-      position: 'top',
-      showDelay: 1000
-    }
-
     const copybutton = (
-      <Button
-        icon='pi pi-copy'
+      <FailsIconButton
+        icon={<IconCopy size={18} stroke={1.5} aria-hidden='true' />}
         key={1}
         tooltip='Copy selected objects'
-        tooltipOptions={ttopts}
+        color='failsPrimary'
         onClick={() => {
           if (
             this.state.activationTime !== null &&
@@ -124,18 +118,18 @@ export class CopyDeleteBox extends Component<
           )
             this.copyButtonPressed()
         }}
-        className='p-button-raised p-button-rounded tbChild'
+        className='tbChild'
       />
     )
 
     buttons.push(copybutton)
 
     const deletebutton = (
-      <Button
-        icon='pi pi-trash'
-        key={1}
+      <FailsIconButton
+        icon={<IconTrash size={18} stroke={1.5} aria-hidden='true' />}
+        key={2}
         tooltip='Delete selected objects'
-        tooltipOptions={ttopts}
+        color='failsDanger'
         onClick={() => {
           if (
             this.state.activationTime !== null &&
@@ -143,7 +137,7 @@ export class CopyDeleteBox extends Component<
           )
             this.deleteButtonPressed()
         }}
-        className='p-button-danger p-button-raised p-button-rounded tbChild'
+        className='tbChild'
       />
     )
 

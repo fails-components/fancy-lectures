@@ -22,7 +22,20 @@ export default defineConfig(() => {
         '@fails-components/drawobjects': path.resolve(
           dirname,
           '../drawobjects/src/drawobjects.ts'
-        )
+        ),
+        '@fails-components/uicommon/fails-theme.css': path.resolve(
+          dirname,
+          '../uicommon/src/fails-theme.css'
+        ),
+        '@fails-components/uicommon/latex': path.resolve(
+          dirname,
+          '../uicommon/src/latex.tsx'
+        ),
+        '@fails-components/uicommon': path.resolve(
+          dirname,
+          '../uicommon/src/index.ts'
+        ),
+        '@tabler/icons-react': '@tabler/icons-react/dist/esm/icons/index.mjs'
       }
     },
     plugins: [
@@ -56,13 +69,18 @@ export default defineConfig(() => {
       watch: {
         ignored: [
           '!**/node_modules/@fails-components/data/**',
-          '!**/node_modules/@fails-components/drawobjects/**'
+          '!**/node_modules/@fails-components/drawobjects/**',
+          '!**/node_modules/@fails-components/uicommon/**'
         ]
       }
     },
     base: process?.env?.PUBLIC_URL ? process.env.PUBLIC_URL : '/static/app/',
     optimizeDeps: {
-      exclude: ['@fails-components/data', '@fails-components/drawobjects']
+      exclude: [
+        '@fails-components/data',
+        '@fails-components/drawobjects',
+        '@fails-components/uicommon'
+      ]
     },
     envPrefix: ENV_PREFIX
   }

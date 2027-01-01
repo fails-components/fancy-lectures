@@ -20,11 +20,8 @@ import type {
   ChannelInfoEntry,
   NoteScreenInfo
 } from '@fails-components/data/socket-api-types'
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
-// eslint-disable-next-line import/extensions
-import { Menu } from 'primereact/menu'
-import type { MenuItem } from 'primereact/menuitem'
+import { IconPlus, IconTrash } from '@tabler/icons-react'
+import { ActionIcon, Button, Menu } from '@mantine/core'
 import React, { Component } from 'react'
 import {
   fiMoveToTop,
@@ -33,6 +30,7 @@ import {
   fiScreenNumberOn,
   fiScreenNumberOff
 } from '../icons/icons.tsx'
+import { renderFailsIcon } from './failsiconbutton.tsx'
 
 export interface AvailScreenChannelEntry {
   id: string
@@ -70,57 +68,22 @@ export interface ChannelEditProps {
   app: ChannelEditApp
 }
 
-interface ScreenMenuItem extends MenuItem {
-  purpose: string
-}
-
-interface ScreenMenuGroup extends MenuItem {
-  items: ScreenMenuItem[]
-}
-
 export class ChannelEdit extends Component<ChannelEditProps> {
-  private availscreensmenu: React.RefObject<Menu | null>
-  private availscreensmenuScreenshare: React.RefObject<Menu | null>
-  private selchannel?: string
-
-  constructor(props: ChannelEditProps) {
-    super(props)
-    this.availscreensmenu = React.createRef<Menu>()
-    this.availscreensmenuScreenshare = React.createRef<Menu>()
-  }
-
   render(): React.JSX.Element {
-    // ok this is easy, we get two properties availscreens for selection, and channelinfo for the channels
-    const availscreensitems: ScreenMenuGroup[] = [
-      {
-        label: 'Move/add to top',
-        items: this.props.availscreens.map((el, ind): ScreenMenuItem => {
-          let purpose = 'Unknown'
-          if (el.purpose === 'notepad') purpose = 'Notepad'
-          else if (el.purpose === 'screen') purpose = 'Screen'
-          console.log('channel uuid', el.channel, el.uuid)
-          return {
-            label: ind + 1 + '. ' + purpose,
-            purpose,
-            command: () => {
-              if (!this.selchannel) {
-                console.error('ChannelEdit: no channel selected')
-                return
-              }
-              this.props.app.addNotescreenToChannel(this.selchannel, el.uuid)
-            }
-          }
-        })
+    const availscreensitems = this.props.availscreens.map((el, ind) => {
+      let purpose = 'Unknown'
+      if (el.purpose === 'notepad') purpose = 'Notepad'
+      else if (el.purpose === 'screen') purpose = 'Screen'
+      console.log('channel uuid', el.channel, el.uuid)
+      return {
+        uuid: el.uuid,
+        label: ind + 1 + '. ' + purpose,
+        purpose
       }
-    ]
-    const availscreensitemsScreenshare: ScreenMenuGroup[] = [
-      {
-        label: 'Move/add to top',
-        items: availscreensitems[0].items.filter(
-          (el) => el.purpose !== 'Notepad'
-        )
-      }
-    ]
+    })
+    const availscreensitemsScreenshare = availscreensitems.filter(
+      (el) => el.purpose !== 'Notepad'
+    )
 
     if (!this.props.channelinfo)
       return <React.Fragment>Waiting for data...</React.Fragment>
@@ -153,49 +116,79 @@ export class ChannelEdit extends Component<ChannelEditProps> {
         console.log('avail screens', this.props.availscreens)
         notescreens.reverse()
 
+        const menuItems =
+          el.type !== 'screenshare'
+            ? availscreensitems
+            : availscreensitemsScreenshare
+
         return (
           <div className='p-mr-2 p-shadow-1' key={'chan-' + ind}>
             <div className='p-d-flex p-flex-column p-jc-center'>
               <div className='p-m-2 p-p-1' key='haeding'>
-                <h3>
+                <h3
+                  style={{ display: 'flex', alignItems: 'center', gap: '4px' }}
+                >
                   {ind + 1 + '. ' + type}
                   {ind !== 0 &&
                     el.notescreens.length === 0 &&
                     el.type !== 'screenshare' && (
-                      <Button
-                        icon='pi pi-trash'
-                        className='p-button-rounded p-button-text p-button-sm'
+                      <ActionIcon
+                        variant='subtle'
+                        radius='xl'
+                        size='sm'
+                        color='failsPrimary'
+                        aria-label='Remove channel'
                         onClick={() =>
                           this.props.app.onRemoveChannel(el.channeluuid)
                         }
-                      ></Button>
+                      >
+                        <IconTrash size={18} stroke={1.5} aria-hidden='true' />
+                      </ActionIcon>
                     )}
                 </h3>
               </div>
-              <div className='p-m-2 p-p-2' key='header'>
+              <div className='p-m-2 p-p-1' key='header'>
                 <div className='p-d-flex'>
-                  <div className='p-mr-2'>
-                    <Button
-                      icon={fiMoveToTop}
-                      label={'Move to top'}
-                      className='p-button-rounded p-button-text p-button-sm'
-                      onClick={(event) => {
-                        this.selchannel = el.channeluuid
-                        this.availscreensmenu.current?.hide(event)
-                        this.availscreensmenuScreenshare.current?.hide(event)
-                        if (el.type !== 'screenshare') {
-                          this.availscreensmenu.current?.show(event)
-                        } else {
-                          this.availscreensmenuScreenshare.current?.show(event)
-                        }
-                      }}
-                      aria-controls={
-                        el.type !== 'screenshare'
-                          ? 'availscreen_menu'
-                          : 'availscreen_menu_screenshare'
-                      }
-                      aria-haspopup
-                    ></Button>
+                  <div>
+                    <Menu withinPortal zIndex={3000}>
+                      <Menu.Target>
+                        <Button
+                          variant='subtle'
+                          radius='xl'
+                          size='compact-sm'
+                          px='xs'
+                          color='failsPrimary'
+                          leftSection={renderFailsIcon(fiMoveToTop)}
+                          style={{ maxWidth: '7.5rem' }}
+                          styles={{
+                            root: { height: 'auto', paddingBlock: '4px' },
+                            label: {
+                              whiteSpace: 'normal',
+                              textAlign: 'left',
+                              lineHeight: 1.2
+                            }
+                          }}
+                        >
+                          Move to top
+                        </Button>
+                      </Menu.Target>
+                      <Menu.Dropdown>
+                        <Menu.Label>Move/add to top</Menu.Label>
+                        {menuItems.map((item) => (
+                          <Menu.Item
+                            key={item.uuid}
+                            onClick={() =>
+                              this.props.app.addNotescreenToChannel(
+                                el.channeluuid,
+                                item.uuid
+                              )
+                            }
+                          >
+                            {item.label}
+                          </Menu.Item>
+                        ))}
+                      </Menu.Dropdown>
+                    </Menu>
                   </div>
                 </div>
               </div>
@@ -211,15 +204,19 @@ export class ChannelEdit extends Component<ChannelEditProps> {
           className='p-d-flex p-flex-column p-jc-center p-ai-center'
           style={{ height: '100%' }}
         >
-          <div className='p-mr-2'>
-            <Button
-              icon='pi pi-plus'
-              className='p-button-rounded p-button-text p-button-sm'
-              iconPos='right'
+          <div className='p-p-2'>
+            <ActionIcon
+              variant='subtle'
+              radius='xl'
+              size='md'
+              color='failsPrimary'
+              aria-label='New writing room'
               onClick={() => {
                 this.props.app.onNewWriting()
               }}
-            ></Button>
+            >
+              <IconPlus size={18} stroke={1.5} aria-hidden='true' />
+            </ActionIcon>
           </div>
         </div>
       </div>
@@ -228,61 +225,57 @@ export class ChannelEdit extends Component<ChannelEditProps> {
     return (
       <div className='p-d-flex p-flex-column'>
         <div className='p-mb-2' key='channels'>
-          <div className='p-d-flex'>
-            <Menu
-              model={availscreensitems}
-              popup
-              baseZIndex={3000}
-              ref={this.availscreensmenu}
-              id='availscreen_menu'
-            />
-            <Menu
-              model={availscreensitemsScreenshare}
-              popup
-              baseZIndex={3000}
-              ref={this.availscreensmenuScreenshare}
-              id='availscreen_menu_screenshare'
-            />
-            {channels}
-          </div>
+          <div className='p-d-flex'>{channels}</div>
         </div>
         <div className='p-mb-2' key='buttons'>
           <div className='p-d-flex'>
             <div className='p-mr-2' key='newnotepad'>
               <Button
-                label='Notepad'
-                icon={fiAddNotepad}
-                className='p-button-rounded p-button-text p-button-sm'
+                variant='subtle'
+                radius='xl'
+                size='sm'
+                color='failsPrimary'
+                leftSection={renderFailsIcon(fiAddNotepad)}
                 onClick={() => {
                   this.props.app.onOpenNewNotepad()
                 }}
-              ></Button>
+              >
+                Notepad
+              </Button>
             </div>
             <div className='p-mr-2' key='newscreen'>
               <Button
-                label='Screen'
-                icon={fiAddScreen}
-                className='p-button-rounded p-button-text p-button-sm'
+                variant='subtle'
+                radius='xl'
+                size='sm'
+                color='failsPrimary'
+                leftSection={renderFailsIcon(fiAddScreen)}
                 onClick={(event) => {
                   this.props.app.onOpenNewScreen(event)
                 }}
-              ></Button>
+              >
+                Screen
+              </Button>
             </div>
             <div className='p-mr-2 p-ml-auto' key='showscreen'>
               <Button
-                label='Numbers'
-                icon={
+                variant='subtle'
+                radius='xl'
+                size='sm'
+                color='failsPrimary'
+                leftSection={renderFailsIcon(
                   this.props.app.state.showscreennumber
                     ? fiScreenNumberOn
                     : fiScreenNumberOff
-                }
-                className='p-button-rounded p-button-text p-button-sm'
+                )}
                 onClick={() => {
                   this.props.app.updateSizes({
                     showscreennumber: !this.props.app.state.showscreennumber
                   })
                 }}
-              ></Button>
+              >
+                Numbers
+              </Button>
             </div>
           </div>
         </div>

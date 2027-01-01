@@ -1,0 +1,68 @@
+{
+  "name": "@fails-components/uicommon",
+  "version": "2.0.0",
+  "description": "Shared Mantine v9 FAILS theme, toast helpers, and common UI components for FAILS UI packages",
+  "author": "Marten Richter",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/fails-components/fancy-lectures.git"
+  },
+  "main": "dist/index.js",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "development": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./latex": {
+      "types": "./dist/latex.d.ts",
+      "development": "./src/latex.tsx",
+      "import": "./dist/latex.js",
+      "default": "./dist/latex.js"
+    },
+    "./fails-theme.css": "./src/fails-theme.css"
+  },
+  "files": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.css",
+    "dist/**/*"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "peerDependencies": {
+    "@mantine/core": "^9.0.0",
+    "@mantine/modals": "^9.0.0",
+    "@mantine/notifications": "^9.0.0",
+    "@tabler/icons-react": "^3.0.0",
+    "katex": "^0.19.0",
+    "react": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "katex": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@mantine/core": "^9.9.0",
+    "@mantine/modals": "^9.9.0",
+    "@mantine/notifications": "^9.9.0",
+    "@tabler/icons-react": "^3.31.0",
+    "@types/react": "^19.2.14",
+    "katex": "^0.19.0",
+    "react": "^19.2.7"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "eslint ."
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

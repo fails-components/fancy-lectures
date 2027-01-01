@@ -1,0 +1,348 @@
+.fails-focus-ring:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 0.2rem #d9f2ff;
+}
+
+.fails-teal-tooltip {
+  background-color: #009688 !important;
+  color: #ffffff !important;
+}
+
+.fails-confirm-message {
+  white-space: pre-line;
+}
+
+.fails-btn-raised {
+  box-shadow:
+    0 3px 1px -2px rgba(0, 0, 0, 0.2),
+    0 2px 2px 0 rgba(0, 0, 0, 0.14),
+    0 1px 5px 0 rgba(0, 0, 0, 0.12);
+}
+
+.fails-toast-lecture {
+  width: min-content;
+  min-width: 25rem;
+}
+
+.fails-toast-root::before {
+  display: none !important;
+}
+
+.mantine-Notifications-root {
+  pointer-events: none;
+}
+
+.mantine-Notifications-root .mantine-Notification-root,
+.mantine-Notifications-notification {
+  pointer-events: auto;
+}
+
+.mantine-Notifications-root .mantine-Notification-root + .mantine-Notification-root {
+  margin-top: 0.75rem;
+}
+
+.p-text-secondary {
+  color: #6c757d;
+}
+
+.mantine-Stepper-stepIcon {
+  background-color: #ffffff;
+  border: 1px solid #e9ecef;
+  color: #495057;
+}
+
+.mantine-Stepper-stepIcon[data-progress],
+.mantine-Stepper-stepIcon[data-completed] {
+  background-color: #e3f2fd;
+  border: 1px solid #e3f2fd;
+  color: #495057;
+}
+
+.mantine-Stepper-stepCompletedIcon {
+  color: #495057;
+}
+
+.mantine-Stepper-stepLabel {
+  color: #6c757d;
+  font-weight: 400;
+}
+
+.mantine-Stepper-step[data-progress] .mantine-Stepper-stepLabel {
+  color: #495057;
+  font-weight: 600;
+}
+
+.mantine-Stepper-separator,
+.mantine-Stepper-separator[data-active] {
+  background-color: #dee2e6;
+}
+
+.mantine-ActionIcon-root svg {
+  max-width: 82%;
+  max-height: 82%;
+}
+
+/* Minimal layout/spacing utility subset (replaces primeflex) */
+
+/* Grid */
+.p-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-right: -0.5rem;
+  margin-left: -0.5rem;
+  margin-top: -0.5rem;
+}
+
+.p-grid > .p-col,
+.p-grid > [class*="p-col"] {
+  box-sizing: border-box;
+}
+
+.p-col {
+  flex-grow: 1;
+  flex-basis: 0;
+  padding: 0.5rem;
+}
+
+.p-col-fixed {
+  flex: 0 0 auto;
+  padding: 0.5rem;
+}
+
+.p-col-2 {
+  flex: 0 0 auto;
+  padding: 0.5rem;
+  width: 16.6667%;
+}
+
+.p-col-3 {
+  flex: 0 0 auto;
+  padding: 0.5rem;
+  width: 25%;
+}
+
+.p-col-6 {
+  flex: 0 0 auto;
+  padding: 0.5rem;
+  width: 50%;
+}
+
+.p-col-7 {
+  flex: 0 0 auto;
+  padding: 0.5rem;
+  width: 58.3333%;
+}
+
+.p-col-8 {
+  flex: 0 0 auto;
+  padding: 0.5rem;
+  width: 66.6667%;
+}
+
+.p-col-9 {
+  flex: 0 0 auto;
+  padding: 0.5rem;
+  width: 75%;
+}
+
+.p-col-12 {
+  flex: 0 0 auto;
+  padding: 0.5rem;
+  width: 100%;
+}
+
+@media screen and (min-width: 768px) {
+  .p-md-6 {
+    flex: 0 0 auto;
+    padding: 0.5rem;
+    width: 50%;
+  }
+}
+
+@media screen and (min-width: 1200px) {
+  .p-xl-5 {
+    flex: 0 0 auto;
+    padding: 0.5rem;
+    width: 41.6667%;
+  }
+
+  .p-xl-7 {
+    flex: 0 0 auto;
+    padding: 0.5rem;
+    width: 58.3333%;
+  }
+}
+
+/* Flex */
+.p-d-flex {
+  display: flex !important;
+}
+
+.p-d-block {
+  display: block !important;
+}
+
+.p-flex-column {
+  flex-direction: column !important;
+}
+
+.p-flex-wrap {
+  flex-wrap: wrap !important;
+}
+
+.p-jc-center,
+.p-justify-center {
+  justify-content: center !important;
+}
+
+.p-jc-between {
+  justify-content: space-between !important;
+}
+
+.p-ai-center,
+.p-align-center {
+  align-items: center !important;
+}
+
+.p-align-end {
+  align-items: flex-end !important;
+}
+
+.p-as-center {
+  align-self: center !important;
+}
+
+/* Spacing (PrimeFlex 2.0 scale: 1=0.25rem, 2=0.5rem, 3=1rem, 4=1.5rem, 6=3rem) */
+.p-m-1 { margin: 0.25rem !important; }
+.p-m-2 { margin: 0.5rem !important; }
+.p-mt-1 { margin-top: 0.25rem !important; }
+.p-mt-2 { margin-top: 0.5rem !important; }
+.p-mt-3 { margin-top: 1rem !important; }
+.p-mr-0 { margin-right: 0 !important; }
+.p-mr-1 { margin-right: 0.25rem !important; }
+.p-mr-2 { margin-right: 0.5rem !important; }
+.p-mb-2 { margin-bottom: 0.5rem !important; }
+.p-mb-3 { margin-bottom: 1rem !important; }
+.p-mb-4 { margin-bottom: 1.5rem !important; }
+.p-ml-2 { margin-left: 0.5rem !important; }
+.p-ml-auto { margin-left: auto !important; }
+.p-my-2 { margin-top: 0.5rem !important; margin-bottom: 0.5rem !important; }
+.p-p-1 { padding: 0.25rem !important; }
+.p-p-2 { padding: 0.5rem !important; }
+.p-p-3 { padding: 1rem !important; }
+.p-p-4 { padding: 1.5rem !important; }
+.p-p-6 { padding: 3rem !important; }
+
+/* Shadows & Text */
+.p-shadow-1 {
+  box-shadow: 0 2px 1px -1px rgba(0, 0, 0, 0.2), 0 1px 1px 0 rgba(0, 0, 0, 0.14), 0 1px 3px 0 rgba(0, 0, 0, 0.12);
+}
+
+.p-shadow-2 {
+  box-shadow: 0 3px 1px -2px rgba(0, 0, 0, 0.2), 0 2px 2px 0 rgba(0, 0, 0, 0.14), 0 1px 5px 0 rgba(0, 0, 0, 0.12);
+}
+
+.p-shadow-5 {
+  box-shadow: 0 3px 5px -1px rgba(0, 0, 0, 0.2), 0 5px 8px 0 rgba(0, 0, 0, 0.14), 0 1px 14px 0 rgba(0, 0, 0, 0.12);
+}
+
+.p-text-bold {
+  font-weight: 700;
+}
+
+@keyframes fails-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.fails-icon-spin {
+  animation: fails-spin 2s linear infinite;
+}
+
+.link-button {
+  background-color: transparent;
+  border: none;
+  cursor: pointer;
+  text-decoration: underline;
+  display: inline;
+  margin: 0;
+  padding: 0;
+}
+
+.fails-tree-container {
+  border: 1px solid #dee2e6;
+  border-radius: 3px;
+  padding: 0.5rem;
+  background: #ffffff;
+}
+
+.fails-tree-scrollable {
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.fails-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-top: 0.2rem;
+  padding-bottom: 0.2rem;
+  border-radius: 3px;
+}
+
+.fails-tree-row-selectable {
+  cursor: pointer;
+}
+
+.fails-tree-row-selectable:hover {
+  background-color: #e9ecef;
+}
+
+.fails-tree-row-selected {
+  background-color: #e3f2fd;
+  color: #495057;
+}
+
+.fails-tree-toggler {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  color: #6c757d;
+  flex-shrink: 0;
+}
+
+.fails-tree-toggler:hover {
+  background-color: #e9ecef;
+  color: #495057;
+}
+
+.fails-tree-toggler-spacer {
+  display: inline-block;
+  width: 1.5rem;
+  flex-shrink: 0;
+}
+
+.fails-tree-content {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.fails-tree-btn {
+  line-height: 1.35;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  font-size: 1rem;
+  font-weight: 400;
+}
+
+.fails-tree-btn .mantine-Button-label {
+  overflow: visible;
+  white-space: normal;
+  text-align: left;
+}

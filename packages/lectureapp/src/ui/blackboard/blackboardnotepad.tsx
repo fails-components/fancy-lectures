@@ -652,6 +652,8 @@ export class BlackboardNotepad
       } else {
         this.magictooleraser = false
       }
+      event.preventDefault()
+      window.getSelection()?.removeAllRanges()
       if (this.props.informDraw) this.props.informDraw()
       this.magicpointerid = event.pointerId
       this.copydeletebox()?.deactivate()
@@ -1952,7 +1954,13 @@ export class BlackboardNotepad
     }
     return (
       <div
-        style={{ width: '100%', height: '100%', touchAction: 'none' }}
+        style={{
+          width: '100%',
+          height: '100%',
+          touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none'
+        }}
         ref={this.mainDiv}
         onPointerDown={this.pointerdown}
         onPointerMove={this.pointermove}

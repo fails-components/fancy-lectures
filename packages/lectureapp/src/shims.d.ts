@@ -20,18 +20,3 @@
 declare module 'tiny-hashes/sha1' {
   export default function sha1(input: string): string
 }
-
-declare module 'react-dom' {
-  import type * as React from 'react'
-
-  export function render(
-    element: React.ReactElement,
-    container: Element | null,
-    callback?: () => void
-  ): void
-
-  const ReactDOM: {
-    render: typeof render
-  }
-  export default ReactDOM
-}

@@ -76,6 +76,7 @@ export interface NoteScreenBaseCommonProps {
   screennumber?: number
   screennumbercolor?: string
   experimental?: boolean
+  features?: string[]
   reportDrawPosCB?: (x: number, y: number) => void
   drawActivityMonitor?: () => void
   informDraw?: () => void
@@ -700,6 +701,7 @@ export class NoteScreenBase
             mainstate={this.props.mainstate}
             identobj={this.props.identobj}
             experimental={this.props.experimental}
+            features={this.props.features}
             startUpAVBroadcast={this.props.startUpAVBroadcast}
             sendChatMessage={this.props.sendChatMessage}
             dataProcessingAgreementURL={this.props.dataProcessingAgreementURL}

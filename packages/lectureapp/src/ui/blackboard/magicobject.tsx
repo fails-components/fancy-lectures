@@ -311,6 +311,8 @@ export class MagicObject implements PointTest {
       event.target.id !== 'theMagicPath'
     )
       return // only if the path is hit, we will proceed, says joda
+    event.preventDefault()
+    window.getSelection()?.removeAllRanges()
     if (this.svgref.current) {
       this.svgref.current.setPointerCapture(event.pointerId)
     }
@@ -428,6 +430,8 @@ export class MagicObject implements PointTest {
       const style: React.CSSProperties = {
         position: 'absolute',
         touchAction: 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
         zIndex: options.zIndex,
         left:
           Math.round(

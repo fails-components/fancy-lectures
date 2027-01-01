@@ -18,9 +18,9 @@
 */
 import { faMaximize, faArrowsAlt } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
+import { IconCheck, IconX } from '@tabler/icons-react'
 import React, { Component, Fragment } from 'react'
+import { FailsIconButton } from '../widgets/failsiconbutton.tsx'
 
 export type UtilBoxCorner = 'rightBottom' | 'leftTop'
 
@@ -157,9 +157,10 @@ export class UtilBox extends Component<UtilBoxProps, UtilBoxState> {
 
     if (this.props.utilbox) {
       const okbutton = (
-        <Button
-          icon='pi pi-check'
+        <FailsIconButton
+          icon={<IconCheck size={18} stroke={1.5} aria-hidden='true' />}
           key={1}
+          color='failsSuccess'
           onClick={() => {
             if (
               this.state.activationTime !== null &&
@@ -167,14 +168,14 @@ export class UtilBox extends Component<UtilBoxProps, UtilBoxState> {
             )
               this.okButtonPressed()
           }}
-          className='p-button-success p-button-raised p-button-rounded tbChild'
+          className='tbChild'
         />
       )
       okcancel.push(okbutton)
     }
 
     const movebutton = (
-      <Button
+      <FailsIconButton
         icon={
           <FontAwesomeIcon
             icon={this.props.utilbox ? faMaximize : faArrowsAlt}
@@ -184,19 +185,21 @@ export class UtilBox extends Component<UtilBoxProps, UtilBoxState> {
           touchAction: 'none'
         }}
         key={3}
+        color='failsPrimary'
         onPointerDown={this.movePointerdown}
         onPointerMove={this.movePointermove}
         onPointerUp={this.movePointerup}
-        className='p-button-primary p-button-raised p-button-rounded tbChild moveButtonTransparent'
+        className='tbChild moveButtonTransparent'
       />
     )
     okcancel.push(movebutton)
 
     if (this.props.utilbox) {
       const cancelbutton = (
-        <Button
-          icon='pi pi-times'
+        <FailsIconButton
+          icon={<IconX size={18} stroke={1.5} aria-hidden='true' />}
           key={2}
+          color='failsDanger'
           onClick={() => {
             if (
               this.state.activationTime !== null &&
@@ -204,7 +207,7 @@ export class UtilBox extends Component<UtilBoxProps, UtilBoxState> {
             )
               this.cancelButtonPressed()
           }}
-          className='p-button-danger p-button-raised p-button-rounded tbChild'
+          className='tbChild'
         />
       )
       okcancel.push(cancelbutton)

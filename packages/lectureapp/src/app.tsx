@@ -19,12 +19,8 @@
 
 /* global MessageEventSource */
 import React, { useState } from 'react'
-// import 'primereact/resources/themes/nova/theme.css'
-import './theme/theme.scss' // fails theme based on saga blue
-import 'primereact/resources/primereact.min.css'
 
 import { FailsBoard, FailsScreen, FailsNotes } from './ui/index.ts'
-import './index.css'
 
 import { FailsConfig } from '@fails-components/config'
 import type { SocketTokenPayload } from '@fails-components/data/socket-api-types'

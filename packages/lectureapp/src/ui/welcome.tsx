@@ -20,14 +20,15 @@
 import React, { Component } from 'react'
 import failsLogoLong from './logo/logo1.svg'
 import failsLogoLongExp from './logo/logo1exp.svg'
-// eslint-disable-next-line import/extensions
-import { RadioButton } from 'primereact/radiobutton'
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
-import QRCode from 'qrcode.react'
+import { ActionIcon, Button, QRCode, Radio } from '@mantine/core'
 import { ScreenManager, type ScreenToggleEntry } from '../misc/screenmanager.ts'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faDesktop } from '@fortawesome/free-solid-svg-icons'
+import {
+  IconPlus,
+  IconQuestionMark,
+  IconWindowMaximize
+} from '@tabler/icons-react'
 import { io, type Socket } from 'socket.io-client'
 import { v4 as uuidv4 } from 'uuid'
 import type { PrivacyConfig } from '@fails-components/data/app-api-types'
@@ -446,31 +447,37 @@ export class Welcome extends Component<WelcomeProps, WelcomeState> {
       !this.state.screens
     ) {
       fullscreensbuttons = (
-        <Button
-          icon='pi pi-window-maximize'
-          style={{ width: '2vw', height: '2vw' }}
+        <ActionIcon
+          color='failsPrimary'
+          radius='xl'
+          style={{
+            width: '2vw',
+            height: '2vw',
+            minWidth: '32px',
+            minHeight: '32px'
+          }}
           key={'fsbutton'}
           onClick={this.toggleFullscreen}
-          className='p-button-primary p-button-raised p-button-rounded fadeMenu'
-        />
+          className='fails-btn-raised fadeMenu'
+          aria-label='Toggle fullscreen'
+        >
+          <IconWindowMaximize size={18} stroke={1.5} aria-hidden='true' />
+        </ActionIcon>
       )
     } else {
       fullscreensbuttons = this.state.screens.map((el) => (
         <Button
-          className={
-            el.isCurrent
-              ? 'p-button-primary  p-button-rounded p-m-2'
-              : 'p-button-secondary p-button-rounded p-m-2'
-          }
+          color={el.isCurrent ? 'failsPrimary' : 'failsSecondary'}
+          radius='xl'
+          className='p-m-2'
           key={el.number}
-          icon={<FontAwesomeIcon icon={faDesktop} className='p-m-1' />}
-          label={
-            ' ' + (el.number + 1) + (el.isCurrent ? ' (current)' : ' (other)')
-          }
+          leftSection={<FontAwesomeIcon icon={faDesktop} className='p-m-1' />}
           onClick={() => {
             el.toggle()
           }}
-        />
+        >
+          {' ' + (el.number + 1) + (el.isCurrent ? ' (current)' : ' (other)')}
+        </Button>
       ))
     }
     return (
@@ -502,68 +509,75 @@ export class Welcome extends Component<WelcomeProps, WelcomeState> {
                     <div className='p-col-6'>
                       <h2> Window function </h2>
                       <span>
-                        <div className='p-field-radiobutton'>
-                          <RadioButton
-                            inputId='lecture'
-                            name='notepad'
+                        <div className='p-mb-2'>
+                          <Radio
+                            id='lecture'
+                            name='window-purpose'
                             value='lecture'
-                            onChange={(e) =>
-                              this.changePurpose(e.value as WelcomePurpose)
-                            }
+                            label='Notepad (draw and edit)'
+                            styles={{ label: { fontSize: 'inherit' } }}
+                            onChange={() => this.changePurpose('lecture')}
                             checked={this.state.purpose === 'lecture'}
                           />
-                          <label htmlFor='lecture'>
-                            Notepad (draw and edit)
-                          </label>
                         </div>
-                        <div className='p-field-radiobutton'>
-                          <RadioButton
-                            inputId='screen'
-                            name='screen'
+                        <div className='p-mb-2'>
+                          <Radio
+                            id='screen'
+                            name='window-purpose'
                             value='screen'
-                            onChange={(e) =>
-                              this.changePurpose(e.value as WelcomePurpose)
-                            }
+                            label='Screen (shows the lecture)'
+                            styles={{ label: { fontSize: 'inherit' } }}
+                            onChange={() => this.changePurpose('screen')}
                             checked={this.state.purpose === 'screen'}
                           />
-                          <label htmlFor='screen'>
-                            Screen (shows the lecture)
-                          </label>
                         </div>
-                        <div className='p-field-radiobutton'>
-                          <RadioButton
-                            inputId='notes'
-                            name='notes'
+                        <div className='p-mb-2'>
+                          <Radio
+                            id='notes'
+                            name='window-purpose'
                             value='notes'
-                            onChange={(e) =>
-                              this.changePurpose(e.value as WelcomePurpose)
-                            }
+                            label='Student notes'
+                            styles={{ label: { fontSize: 'inherit' } }}
+                            onChange={() => this.changePurpose('notes')}
                             checked={this.state.purpose === 'notes'}
                           />
-                          <label htmlFor='notes'>Student notes</label>
                         </div>
                       </span>
                     </div>
                     <div className='p-col-6'>
                       <h2> Multi-window </h2>
                       <Button
-                        className='p-button-primary  p-button-rounded p-m-2'
-                        label='Open additional window'
-                        icon='pi pi-plus'
+                        color='failsPrimary'
+                        radius='xl'
+                        className='p-m-2'
+                        leftSection={
+                          <IconPlus size={18} stroke={1.5} aria-hidden='true' />
+                        }
                         onClick={this.openWindow}
-                      />
+                      >
+                        Open additional window
+                      </Button>
                       <h3>Read the manual</h3>
                       <Button
-                        icon='pi pi-question'
-                        className='p-button-primary  p-button-rounded p-m-2'
-                        label='Open documentation'
+                        color='failsPrimary'
+                        radius='xl'
+                        className='p-m-2'
+                        leftSection={
+                          <IconQuestionMark
+                            size={18}
+                            stroke={1.5}
+                            aria-hidden='true'
+                          />
+                        }
                         onClick={() => {
                           window.open(
                             '/static/docs/docs/docents/intro/',
                             '_blank'
                           )
                         }}
-                      />
+                      >
+                        Open documentation
+                      </Button>
                     </div>
                   </div>
                 </div>
@@ -594,12 +608,11 @@ export class Welcome extends Component<WelcomeProps, WelcomeState> {
                   <div className='p-col-6 p-p-4'>
                     <QRCode
                       value={this.state.logincode}
-                      // QRCodeSVG passes size directly to <svg width={size} height={size}>, which accepts CSS lengths like '16vw'
-                      size={'16vw' as unknown as number}
-                      renderAs='svg'
-                      level={'L'}
-                      fgColor={'#023e8a'}
-                    ></QRCode>
+                      size='16vw'
+                      errorCorrectionLevel='L'
+                      color='#023e8a'
+                      margin={0}
+                    />
                   </div>
                 </div>
               )}

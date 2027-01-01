@@ -1,6 +1,6 @@
 /*
     Fails Components (Fancy Automated Internet Lecture System - Components)
-    Copyright (C)  2015-2017 (original FAILS), 
+    Copyright (C)  2015-2017 (original FAILS),
                    2021- (FAILS Components)  Marten Richter <marten.richter@freenet.de>
 
     This program is free software: you can redistribute it and/or modify
@@ -16,9 +16,9 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-import React from 'react'
 
-const katex = await import('katex')
+import katex from 'katex'
+import React from 'react'
 
 export function detectLatex(input: string | null | undefined): boolean {
   if (typeof input !== 'string') return false

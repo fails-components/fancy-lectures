@@ -236,6 +236,10 @@ export class ToolHandling<
       this.blackboard()?.pushTouchConfigToToolbox()
   }
 
+  protected hasOpenOverlay(): boolean {
+    return false
+  }
+
   protected addRemoveSecondToolGuardian(
     newguard: boolean,
     oldbuttonid?: number
@@ -244,6 +248,7 @@ export class ToolHandling<
     this.secondtoolnum = null
     if (newguard)
       this.secondtoolnum = window.setTimeout(() => {
+        if (this.hasOpenOverlay()) return
         if (oldbuttonid) this.selectTool(oldbuttonid)
         this.setState({ secondtoolstep: 0 } as Pick<State, 'secondtoolstep'>)
       }, 8000)

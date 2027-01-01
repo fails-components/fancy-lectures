@@ -17,10 +17,6 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-import 'primeicons/primeicons.css'
-import 'primeflex/primeflex.css'
-import './primereactpatch.css'
-
 export { FailsBoard } from './failsboard.tsx'
 export type {
   FailsBoardPollTask,

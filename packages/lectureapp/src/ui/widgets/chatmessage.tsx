@@ -22,12 +22,11 @@ import type {
 } from '@fails-components/data/socket-api-types'
 import { faLock, faRetweet } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-// eslint-disable-next-line import/extensions
-import { Button, type ButtonProps } from 'primereact/button'
-// eslint-disable-next-line import/extensions
-import { confirmPopup } from 'primereact/confirmpopup'
+import { IconBan, IconInfoCircle } from '@tabler/icons-react'
 import React from 'react'
 import { fiEyeOn, fiEyeOff, fiVideoQuestionPermit } from '../icons/icons.tsx'
+import { ConfirmPopoverButton } from './confirmpopoverbutton.tsx'
+import { FailsIconButton } from './failsiconbutton.tsx'
 
 export interface ChatMessageResendOptions {
   resend: boolean
@@ -87,10 +86,6 @@ export class ChatMessage extends React.Component<
     }
     const isEncrypted = this.props.isEncrypted
     const sendMessageHandler = this.props.sendMessageHandler
-    const ttopts: ButtonProps['tooltipOptions'] = {
-      className: 'teal-tooltip',
-      position: 'top'
-    }
     let topline: string = (displayname ?? '') + ':'
     if (this.props.resend) {
       let toadd = 'Shared by ' + displayname
@@ -101,20 +96,27 @@ export class ChatMessage extends React.Component<
       topline = toadd
     }
 
-    const retobj = (
-      <React.Fragment>
-        <span
-          className='p-toast-message-icon pi pi-info-circle'
+    return (
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+        <IconInfoCircle
+          size={24}
+          stroke={1.5}
+          style={{ marginTop: '4px', flexShrink: 0 }}
           key='messicon'
-        ></span>
-        <div className='p-toast-message-text' key='messkey'>
+          aria-hidden='true'
+        />
+        <div style={{ flex: 1 }} key='messkey'>
           {displayname && (
             <div className='buttonheadinggroup'>
-              <h3>{topline} </h3>
+              <h3 style={{ margin: '0.25rem 0' }}>{topline} </h3>
               {!this.props.noHideName && (
-                <Button
+                <FailsIconButton
                   icon={!this.state.hideName ? fiEyeOn : fiEyeOff}
-                  className='p-button-primary p-button-text p-button-rounded p-m-2'
+                  color='failsPrimary'
+                  variant='subtle'
+                  raised={false}
+                  className='p-m-1'
+                  aria-label='Toggle sender name visibility'
                   onClick={() =>
                     this.setState({ hideName: !this.state.hideName })
                   }
@@ -122,113 +124,117 @@ export class ChatMessage extends React.Component<
               )}
             </div>
           )}
-          {this.props.latex}
-          <br></br>
-          {this.props.videoQuestion && !this.state.videoQuestionSend && (
-            <Button
-              icon={fiVideoQuestionPermit}
-              key='broadcast'
-              className='p-button-success p-button-outlined p-button-rounded p-m-2'
-              tooltip='Allow audio/video transmission.'
-              tooltipOptions={ttopts}
-              onClick={() => {
-                if (
-                  this.props.allowVideoquestion &&
-                  data?.videoquestion?.id &&
-                  data.userhash
-                ) {
-                  this.props.allowVideoquestion({
-                    id: data.videoquestion.id,
-                    displayname: displayname ?? 'Unknown',
-                    userhash: data.userhash
-                  })
-                  this.setState({ videoQuestionSend: true })
-                } else {
-                  console.error(
-                    'Cannot allow video question: missing handler, videoquestion id, or userhash',
-                    data
-                  )
+          <div>{this.props.latex}</div>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: '8px',
+              marginTop: '6px'
+            }}
+          >
+            {this.props.videoQuestion && !this.state.videoQuestionSend && (
+              <FailsIconButton
+                icon={fiVideoQuestionPermit}
+                key='broadcast'
+                color='failsSuccess'
+                variant='outline'
+                raised={false}
+                openDelay={0}
+                tooltip='Allow audio/video transmission.'
+                onClick={() => {
+                  if (
+                    this.props.allowVideoquestion &&
+                    data?.videoquestion?.id &&
+                    data.userhash
+                  ) {
+                    this.props.allowVideoquestion({
+                      id: data.videoquestion.id,
+                      displayname: displayname ?? 'Unknown',
+                      userhash: data.userhash
+                    })
+                    this.setState({ videoQuestionSend: true })
+                  } else {
+                    console.error(
+                      'Cannot allow video question: missing handler, videoquestion id, or userhash',
+                      data
+                    )
+                  }
+                }}
+              />
+            )}
+            {!this.props.noBlockUser && (
+              <ConfirmPopoverButton
+                icon={<IconBan size={18} stroke={1.5} aria-hidden='true' />}
+                key='blockchat'
+                color='failsDanger'
+                variant='outline'
+                tooltip='Block user from future messages'
+                message={
+                  'Do you want to block ' +
+                  data.displayname +
+                  ' from sending messages for the remaining session!'
                 }
-              }}
-            />
-          )}
-          {!this.props.noBlockUser && (
-            <Button
-              icon='pi pi-ban'
-              key='blockchat'
-              className='p-button-danger p-button-outlined p-button-rounded p-m-2'
-              tooltip='Block user from future messages'
-              tooltipOptions={ttopts}
-              onClick={(event) => {
-                confirmPopup({
-                  target: event.currentTarget,
-                  message:
-                    'Do you want to block ' +
-                    data.displayname +
-                    ' from sending messages for the remaining session!',
-                  icon: 'pi pi-exclamation-triangle',
-                  accept: this.props.blockChat
-                })
-              }}
-            />
-          )}
-          {!this.props.noForensicReport && (
-            <Button
-              icon='pi pi-info-circle'
-              className='p-button-danger p-button-outlined p-button-rounded p-m-2'
-              tooltip='Forensic report about user'
-              key='forensic'
-              tooltipOptions={ttopts}
-              onClick={(event) => {
-                confirmPopup({
-                  target: event.currentTarget,
-                  message: (
-                    <div style={{ width: '30vw' }}>
-                      {'Forensic report: userhash: ' +
-                        data.userhash +
-                        ' Displayname: ' +
-                        data.displayname +
-                        ' Message: "' +
-                        data.text +
-                        '" You can copy and paste this and send it to your admin as evidence!'}
-                    </div>
-                  ),
-                  acceptLabel: 'Ok',
-                  rejectClassName: 'hiddenButton',
-                  icon: 'pi pi-exclamation-triangle'
-                })
-              }}
-            />
-          )}
-          {sendMessageHandler && !this.state.messageResend && (
-            <Button
-              icon={<FontAwesomeIcon icon={faRetweet} />}
-              key='resend'
-              className='p-button-message p-button-outlined p-button-rounded p-m-2'
-              tooltip='Resend message to all notes'
-              onClick={() => {
-                sendMessageHandler({
-                  resend: true,
-                  sender: displayname,
-                  text: this.props.text ?? ''
-                })
-                this.setState({ messageResend: true })
-              }}
-              tooltipOptions={ttopts}
-            />
-          )}
-          {isEncrypted && (
-            <Button
-              icon={<FontAwesomeIcon icon={faLock} />}
-              key='e2e'
-              className='p-button-message p-button-outlined p-button-rounded p-m-2'
-              tooltip='Message was E2E encrypted!'
-              tooltipOptions={ttopts}
-            />
-          )}
+                onAccept={this.props.blockChat}
+              />
+            )}
+            {!this.props.noForensicReport && (
+              <ConfirmPopoverButton
+                icon={
+                  <IconInfoCircle size={18} stroke={1.5} aria-hidden='true' />
+                }
+                key='forensic'
+                color='failsDanger'
+                variant='outline'
+                tooltip='Forensic report about user'
+                acceptLabel='Ok'
+                alertOnly
+                message={
+                  <div style={{ width: '30vw' }}>
+                    {'Forensic report: userhash: ' +
+                      data.userhash +
+                      ' Displayname: ' +
+                      data.displayname +
+                      ' Message: "' +
+                      data.text +
+                      '" You can copy and paste this and send it to your admin as evidence!'}
+                  </div>
+                }
+              />
+            )}
+            {sendMessageHandler && !this.state.messageResend && (
+              <FailsIconButton
+                icon={<FontAwesomeIcon icon={faRetweet} />}
+                key='resend'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                openDelay={0}
+                tooltip='Resend message to all notes'
+                onClick={() => {
+                  sendMessageHandler({
+                    resend: true,
+                    sender: displayname,
+                    text: this.props.text ?? ''
+                  })
+                  this.setState({ messageResend: true })
+                }}
+              />
+            )}
+            {isEncrypted && (
+              <FailsIconButton
+                icon={<FontAwesomeIcon icon={faLock} />}
+                key='e2e'
+                color='failsPrimary'
+                variant='outline'
+                raised={false}
+                openDelay={0}
+                tooltip='Message was E2E encrypted!'
+              />
+            )}
+          </div>
         </div>
-      </React.Fragment>
+      </div>
     )
-    return retobj
   }
 }

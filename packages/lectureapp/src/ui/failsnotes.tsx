@@ -19,26 +19,37 @@
 
 import { faFilePen } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
-// eslint-disable-next-line import/extensions
-import { Chart } from 'primereact/chart'
-// eslint-disable-next-line import/extensions
-import { Checkbox, type CheckboxProps } from 'primereact/checkbox'
-// eslint-disable-next-line import/extensions
-import { confirmDialog } from 'primereact/confirmdialog'
-// eslint-disable-next-line import/extensions
-import { Dialog } from 'primereact/dialog'
-// eslint-disable-next-line import/extensions
-import { InputText } from 'primereact/inputtext'
-// eslint-disable-next-line import/extensions
-import { InputTextarea } from 'primereact/inputtextarea'
-// eslint-disable-next-line import/extensions
-import { OverlayPanel } from 'primereact/overlaypanel'
-// eslint-disable-next-line import/extensions
-import { Toast, type ToastMessageContentProps } from 'primereact/toast'
-import type TooltipOptions from 'primereact/tooltip/tooltipoptions'
+import {
+  IconAlertTriangle,
+  IconArrowDown,
+  IconArrowUp,
+  IconChartBar,
+  IconHelpCircle,
+  IconInfoCircle,
+  IconLock,
+  IconLockOpen,
+  IconMessage,
+  IconQuestionMark,
+  IconSend
+} from '@tabler/icons-react'
+import {
+  Button,
+  Checkbox,
+  Modal,
+  Popover,
+  Textarea,
+  TextInput
+} from '@mantine/core'
+import { notifications } from '@mantine/notifications'
+import {
+  FailsAboutPopover,
+  getFailsToastStyle,
+  openFailsConfirmModal,
+  showFailsToast
+} from '@fails-components/uicommon'
 import React from 'react'
+import { BarChart } from './widgets/barchart.tsx'
+import { FailsIconButton } from './widgets/failsiconbutton.tsx'
 import {
   FloatingVideo,
   AVVideoRender,
@@ -64,7 +75,13 @@ import {
 } from './icons/icons.tsx'
 import failsLogo from './logo/logo2.svg'
 import failsLogoExp from './logo/logo2exp.svg'
-import { maybeUseLatex, convertToLatex, detectLatex } from './misc/latex.tsx'
+/* eslint-disable import/extensions */
+import {
+  maybeUseLatex,
+  convertToLatex,
+  detectLatex
+} from '@fails-components/uicommon/latex'
+/* eslint-enable import/extensions */
 import type { StoredLecture } from './notepad/dbmanager.ts'
 import { NoteScreenBase } from './notepad/notepad.tsx'
 import { NoteTools } from './toolbox/index.ts'
@@ -74,8 +91,6 @@ import { VideoChatSender } from './widgets/videochat.tsx'
 export type FailsNotesPresActivity = 'draw' | 'screen'
 
 export type FailsNotesPollTask = 1 | 2
-
-type CheckboxChangeEvent = Parameters<NonNullable<CheckboxProps['onChange']>>[0]
 
 interface NotesmodeEnterDialogOptions {
   persist?: boolean
@@ -117,12 +132,13 @@ export interface FailsNotesState extends FailsBasisState {
   polldata?: PollResultEntry[]
   pollballotid?: string
   pollerror?: string
+  chatOpOpen?: boolean
+  ossInfoOpen?: boolean
 }
 
 export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
+  protected toastPosition: 'top-left' | 'bottom-left' = 'bottom-left'
   private readonly notetools: React.RefObject<NoteTools | null>
-  private chatop: OverlayPanel | null = null
-  private ossinfo: OverlayPanel | null = null
 
   public constructor(props: FailsBasisProps) {
     super(props)
@@ -300,13 +316,14 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
           noForensicReport
         />
       )
-      if (this.toast) {
-        this.toast.show({ severity: 'info', content: retobj, sticky: true })
-      } else {
-        console.error(
-          'FailsNotes.initializeNotesSocket: toast ref is not available for chatquestion'
-        )
-      }
+      showFailsToast({
+        severity: 'info',
+        sticky: true,
+        position: this.toastPosition,
+        translucent: true,
+        className: 'fails-toast-lecture',
+        detail: retobj
+      })
     })
   }
 
@@ -375,37 +392,34 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
   protected override startVideoQuestion(): void {
     // First we should not do this several times
     if (!this.activeVideoQuestion) {
-      const retobj = (args: ToastMessageContentProps) => {
-        return (
-          <VideoChatSender
-            ref={(el2) => {
-              this.activeVideoQuestion = el2
-            }}
-            onClose={args.onClose}
-            id={this.state.id}
-            closeHook={() => {
-              if (this.activeVideoQuestion) {
-                this.activeVideoQuestion.closeChat()
-                delete this.activeVideoQuestion
-              }
-              this.sendCloseVideoQuestionSender()
-            }}
-          />
-        )
-      }
+      const notifId = `videoquestion-sender-${this.state.id ?? 'self'}`
+      const retobj = (
+        <VideoChatSender
+          ref={(el2) => {
+            this.activeVideoQuestion = el2
+          }}
+          onClose={() => notifications.hide(notifId)}
+          id={this.state.id}
+          closeHook={() => {
+            if (this.activeVideoQuestion) {
+              this.activeVideoQuestion.closeChat()
+              delete this.activeVideoQuestion
+            }
+            this.sendCloseVideoQuestionSender()
+          }}
+        />
+      )
 
-      if (this.toast) {
-        this.toast.show({
-          severity: 'info',
-          content: retobj,
-          sticky: true,
-          closable: false
-        })
-      } else {
-        console.error(
-          'FailsNotes.startVideoQuestion: toast ref is not available'
-        )
-      }
+      notifications.show({
+        id: notifId,
+        position: this.toastPosition,
+        message: retobj,
+        autoClose: false,
+        withCloseButton: false,
+        withBorder: false,
+        className: 'fails-toast-lecture',
+        styles: getFailsToastStyle('info', true)
+      })
     }
   }
 
@@ -417,8 +431,7 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
     if (this.state.sendingChat) return
     const chattext = this.state.chattext
     const videoquestion = this.state.videoquestion ? true : undefined
-    this.setState({ sendingChat: true })
-    this.chatop?.hide()
+    this.setState({ sendingChat: true, chatOpOpen: false })
     void this.sendChatMessageInt({ chattext, videoquestion })
       .then((sent) => {
         if (sent) {
@@ -432,12 +445,11 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
       })
   }
 
-  private onVoteSel(e: CheckboxChangeEvent): void {
-    console.log('onVoteSel', e, this.state.votesel)
-    if (!this.state.curpoll || typeof e.value !== 'string') return
-    const value = e.value
+  private onVoteSel(value: string, checked: boolean): void {
+    console.log('onVoteSel', value, checked, this.state.votesel)
+    if (!this.state.curpoll) return
     if (this.state.curpoll.multi) {
-      if (e.checked) {
+      if (checked) {
         this.setState((state) => {
           const prev = Array.isArray(state.votesel) ? state.votesel : []
           return { votesel: [...prev, value] }
@@ -448,7 +460,7 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
           return { votesel: prev.filter((item) => item !== value) }
         })
     } else {
-      if (e.checked) this.setState({ votesel: value })
+      if (checked) this.setState({ votesel: value })
     }
   }
 
@@ -483,15 +495,22 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
     }
 
     if (tryPersist || persistGranted) {
-      confirmDialog({
+      openFailsConfirmModal({
         message:
           "Fails stores student notes in your device's browser and not in the Cloud.\n" +
           (!persistGranted
             ? 'Fails will ask the browser to allow data persistance, please confirm, if the browsers asks.'
             : ''),
-        header: 'Ask browser for data persistance',
-        icon: 'pi pi-question-circle',
-        accept: () => {
+        title: 'Ask browser for data persistance',
+        icon: (
+          <IconHelpCircle
+            size={24}
+            stroke={1.5}
+            style={{ marginTop: '2px', color: '#495057', flexShrink: 0 }}
+            aria-hidden='true'
+          />
+        ),
+        onConfirm: () => {
           navigator.storage
             .persist()
             .then((persisted) => {
@@ -505,28 +524,42 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
               console.log('Error on persistance', error)
             })
         },
-        acceptLabel: 'Ok',
-        rejectClassName: 'hiddenButton'
+        confirmLabel: 'Ok',
+        cancelProps: { style: { display: 'none' } }
       })
     } else {
       if (persist) {
-        confirmDialog({
+        openFailsConfirmModal({
           message:
             "Fails stores student's notes in your device's browser and not in the Cloud.\n The browser confirmed, that data is marked persistent,\n i.e it will not be deleted randomly by the browser.",
-          header: 'Storage information',
-          icon: 'pi pi-info-circle',
-          acceptLabel: 'Ok',
-          rejectClassName: 'hiddenButton'
+          title: 'Storage information',
+          icon: (
+            <IconInfoCircle
+              size={24}
+              stroke={1.5}
+              style={{ marginTop: '2px', color: '#495057', flexShrink: 0 }}
+              aria-hidden='true'
+            />
+          ),
+          confirmLabel: 'Ok',
+          cancelProps: { style: { display: 'none' } }
         })
         this.setState({ notesmode: true, notesmodeEDiaShown: true })
       } else {
-        confirmDialog({
+        openFailsConfirmModal({
           message:
             "Fails stores student's notes in your device's browser and not in the Cloud.\n The browser denied data persistence, the browser can delete your notes anytime. \n Try to install Fails as a browser app or bookmark this page and reload!",
-          header: 'Storage information',
-          icon: 'pi pi-exclamation-triangle',
-          acceptLabel: 'Ok',
-          rejectClassName: 'hiddenButton'
+          title: 'Storage information',
+          icon: (
+            <IconAlertTriangle
+              size={24}
+              stroke={1.5}
+              style={{ marginTop: '2px', color: '#495057', flexShrink: 0 }}
+              aria-hidden='true'
+            />
+          ),
+          confirmLabel: 'Ok',
+          cancelProps: { style: { display: 'none' } }
         })
         this.setState({ notesmode: true, notesmodeEDiaShown: true })
       }
@@ -577,11 +610,6 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
   }
 
   private getButtons(): React.ReactElement {
-    const ttopts: TooltipOptions = {
-      className: 'teal-tooltip',
-      position: 'top',
-      showDelay: 1000
-    }
     const drawmode =
       (!this.state.scrollunlock && this.state.presActivity === 'draw') ||
       (this.state.scrollunlock && this.state.unlockPresActivity === 'draw')
@@ -589,21 +617,25 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
     const notesmode =
       this.state.notesmode && drawmode && this.state.casttoscreens
     return (
-      <div>
-        <Button
-          icon={this.state.scrollunlock ? 'pi pi-lock-open' : 'pi pi-lock'}
-          className='p-button-raised p-button-rounded p-m-2'
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center' }}>
+        <FailsIconButton
+          icon={
+            this.state.scrollunlock ? (
+              <IconLockOpen size={18} stroke={1.5} aria-hidden='true' />
+            ) : (
+              <IconLock size={18} stroke={1.5} aria-hidden='true' />
+            )
+          }
+          className='p-m-2'
           tooltip='Lock/unlock scrolling screencast switching to follow lecturer'
-          tooltipOptions={ttopts}
           onClick={this.toggleScrollUnlock}
         />
         {drawmode && (
           <React.Fragment>
-            <Button
-              icon='pi pi-arrow-up'
-              className='p-button-raised p-button-rounded p-m-2'
+            <FailsIconButton
+              icon={<IconArrowUp size={18} stroke={1.5} aria-hidden='true' />}
+              className='p-m-2'
               tooltip='Scroll up'
-              tooltipOptions={ttopts}
               onClick={() =>
                 this.setState((state) => ({
                   pageoffset: state.scrollunlock
@@ -612,18 +644,18 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
                 }))
               }
             />
-            <InputText
-              value={this.state.pageoffset}
+            <TextInput
+              value={String(this.state.pageoffset)}
               disabled
-              style={{ width: '40px' }}
-              className='p-inputtext-sm p-m-2'
+              size='sm'
+              style={{ width: '48px' }}
+              className='p-m-2'
             />
 
-            <Button
-              icon='pi pi-arrow-down'
-              className='p-button-raised p-button-rounded p-m-2'
+            <FailsIconButton
+              icon={<IconArrowDown size={18} stroke={1.5} aria-hidden='true' />}
+              className='p-m-2'
               tooltip='Scroll down'
-              tooltipOptions={ttopts}
               onClick={() =>
                 this.setState((state) => ({
                   pageoffset: state.pageoffset + 0.5
@@ -635,15 +667,14 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
         {this.state.scrollunlock &&
           (this.state.unlockPresActivity !== 'draw' ||
             this.state.screenshareScreenAVId) && (
-            <Button
+            <FailsIconButton
               icon={
                 this.state.unlockPresActivity !== 'screen'
                   ? fiScreenCast
                   : fiNotes
               }
-              className='p-button-raised p-button-rounded p-m-2'
+              className='p-m-2'
               tooltip='Switch between notes and screenshare'
-              tooltipOptions={ttopts}
               key={18}
               onClick={() => {
                 this.setState({
@@ -655,53 +686,199 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
               }}
             />
           )}
-        <Button
-          icon='pi pi-comment'
-          className='p-button-raised p-button-rounded p-m-2'
-          onClick={(e) => this.chatop?.toggle(e)}
-          tooltip='Send comment to lecturer'
-          tooltipOptions={ttopts}
-          aria-haspopup
-          aria-controls='overlay_panel'
-        />
+        <Popover
+          opened={Boolean(this.state.chatOpOpen)}
+          onChange={(opened) => this.setState({ chatOpOpen: opened })}
+          withinPortal
+          zIndex={500}
+          shadow='md'
+          withArrow
+        >
+          <Popover.Target>
+            <span style={{ display: 'inline-flex' }}>
+              <FailsIconButton
+                icon={<IconMessage size={18} stroke={1.5} aria-hidden='true' />}
+                className='p-m-2'
+                onClick={() =>
+                  this.setState((state) => ({ chatOpOpen: !state.chatOpOpen }))
+                }
+                tooltip='Send comment to lecturer'
+                aria-haspopup
+                aria-controls='overlay_panel'
+              />
+            </span>
+          </Popover.Target>
+          <Popover.Dropdown>
+            <div className='p-grid p-align-end'>
+              <div className='p-col'>
+                {detectLatex(this.state.chattext) && (
+                  <React.Fragment>
+                    <h4>Preview: </h4>
+                    {convertToLatex(this.state.chattext)}
+                    <br></br>
+                  </React.Fragment>
+                )}
+                <h4>Question ($...$ for math):</h4>
+                <Textarea
+                  minRows={5}
+                  autosize
+                  style={{ minWidth: '240px' }}
+                  styles={{ input: { fontFamily: 'monospace' } }}
+                  value={this.state.chattext}
+                  onChange={(e) => this.setState({ chattext: e.target.value })}
+                />
+                {this.state.videoquestion && (
+                  <div>Request Audio/Video question.</div>
+                )}
+              </div>
+              <div className='p-col'>
+                <div className='p-d-flex p-flex-column p-jc-center'>
+                  {this.state.avinterfaceStarted &&
+                    !this.state.avinterfaceHidden && (
+                      <div className='p-m-1' key='audiovideo'>
+                        <FailsIconButton
+                          icon={
+                            this.state.videoquestion
+                              ? fiVideoQuestionOn
+                              : fiVideoQuestionOff
+                          }
+                          id='bt-broadcast'
+                          color={
+                            this.state.videoquestion
+                              ? 'failsPrimary'
+                              : 'failsSecondary'
+                          }
+                          className='p-m-2'
+                          onClick={() => {
+                            this.setState({
+                              videoquestion: !this.state.videoquestion
+                            })
+                          }}
+                        />
+                      </div>
+                    )}
+                  <div className='p-m-1' key='sendmessage'>
+                    <FailsIconButton
+                      icon={
+                        <IconSend size={18} stroke={1.5} aria-hidden='true' />
+                      }
+                      color='failsPrimary'
+                      className={
+                        this.state.chattext !== ''
+                          ? 'p-m-2'
+                          : 'p-m-2 hiddenElement'
+                      }
+                      disabled={Boolean(this.state.sendingChat)}
+                      onClick={this.sendChatMessage}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </Popover.Dropdown>
+        </Popover>
         {!(this.state.avinterfaceStarted && !this.state.avinterfaceHidden) &&
           this.state.gotavstuff &&
           this.state.casttoscreens && (
-            <Button
+            <FailsIconButton
               icon={fiReceiveStart}
               tooltip='Startup audio/video receiving'
               key={17}
-              tooltipOptions={ttopts}
               onClick={() => {
                 this.startUpAVinterface()
               }}
-              className='p-button-raised p-button-rounded p-m-2'
+              className='p-m-2'
             />
           )}
         {drawmode && (
-          <Button
+          <FailsIconButton
             icon={<FontAwesomeIcon icon={faFilePen} />}
-            className={
-              this.state.notesmode
-                ? 'p-button-raised p-button-rounded p-m-2'
-                : 'p-button-secondary p-button-raised p-button-rounded p-m-2'
-            }
+            color={this.state.notesmode ? 'failsPrimary' : 'failsSecondary'}
+            className='p-m-2'
             tooltip='Annotate the lecture'
-            tooltipOptions={ttopts}
             key={5}
             onClick={() => this.onNotesmodeToggle()}
           />
         )}
-        <Button
-          icon={fiFailsLogo}
-          key={4}
-          tooltip='Info about Fails'
-          tooltipOptions={ttopts}
-          onClick={(e) => {
-            if (this.ossinfo) this.ossinfo.toggle(e)
-          }}
-          className='p-button-raised p-button-rounded p-m-2'
-        />
+        <FailsAboutPopover
+          opened={Boolean(this.state.ossInfoOpen)}
+          onChange={(opened) => this.setState({ ossInfoOpen: opened })}
+          withinPortal
+          zIndex={500}
+          withArrow
+          showCloseButton
+          onClose={() => this.setState({ ossInfoOpen: false })}
+          logoSrc={this.experimental() ? failsLogoExp : failsLogo}
+          appLabel='Lectureapp'
+          version={import.meta.env.REACT_APP_VERSION}
+          ossUrl='/static/oss'
+          target={
+            <span style={{ display: 'inline-flex' }}>
+              <FailsIconButton
+                icon={fiFailsLogo}
+                key={4}
+                tooltip='Info about Fails'
+                onClick={() => {
+                  this.setState((state) => ({
+                    ossInfoOpen: !state.ossInfoOpen
+                  }))
+                }}
+                className='p-m-2'
+              />
+            </span>
+          }
+          legalLinks={
+            (this.state.dataProcessingAgreementURL ||
+              this.state.imprintURL) && (
+              <React.Fragment>
+                <br />
+                <br />
+                Legal Notes for This Instance of FAILS:
+                <br />
+                {this.state.dataProcessingAgreementURL && (
+                  <React.Fragment>
+                    <a
+                      href={this.state.dataProcessingAgreementURL}
+                      target='_blank'
+                      rel='noopener noreferrer'
+                    >
+                      {this.state.dataProcessingAgreementLabel ||
+                        'Data Processing Agreement'}
+                    </a>
+                    &nbsp;
+                  </React.Fragment>
+                )}
+                {this.state.imprintURL && (
+                  <a
+                    href={this.state.imprintURL}
+                    target='_blank'
+                    rel='noopener noreferrer'
+                  >
+                    {this.state.imprintLabel || 'Imprint'}
+                  </a>
+                )}
+              </React.Fragment>
+            )
+          }
+        >
+          {this.state.identobj?.masterdigest && (
+            <React.Fragment>
+              <h4> Masterkey for E2E encryption:</h4>
+              <span
+                style={{
+                  fontFamily: 'monospace',
+                  fontVariantNumeric: 'slashed-zero',
+                  display: 'block',
+                  maxWidth: '36ch'
+                }}
+              >
+                {this.state.identobj?.masterdigest}
+              </span>
+              <br />
+              Compare the Masterkey to verify E2E encryption.
+            </React.Fragment>
+          )}
+        </FailsAboutPopover>
         {notesmode && (
           <NoteTools
             ref={this.notetools}
@@ -712,83 +889,14 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
             updateSizes={this.updateSizes}
           />
         )}
-        <Button
-          icon='pi pi-question'
-          className='p-button-raised p-button-rounded p-m-2'
+        <FailsIconButton
+          icon={<IconQuestionMark size={18} stroke={1.5} aria-hidden='true' />}
+          className='p-m-2'
           tooltip='Open student documentation'
-          tooltipOptions={ttopts}
           onClick={() => {
             window.open('/static/docs/docs/students/intro/', '_blank')
           }}
         />
-
-        <OverlayPanel
-          ref={(el) => {
-            this.chatop = el
-          }}
-        >
-          <div className='p-grid p-align-end'>
-            <div className='p-col'>
-              {detectLatex(this.state.chattext) && (
-                <React.Fragment>
-                  <h4>Preview: </h4>
-                  {convertToLatex(this.state.chattext)}
-                  <br></br>
-                </React.Fragment>
-              )}
-              <h4>Question ($...$ for math):</h4>
-              <InputTextarea
-                rows={5}
-                cols={30}
-                value={this.state.chattext}
-                onChange={(e) => this.setState({ chattext: e.target.value })}
-                autoResize
-              />
-              {this.state.videoquestion && (
-                <div>Request Audio/Video question.</div>
-              )}
-            </div>
-            <div className='p-col'>
-              <div className='p-d-flex p-flex-column p-jc-center'>
-                {this.state.avinterfaceStarted &&
-                  !this.state.avinterfaceHidden && (
-                    <div className='p-m-1' key='audiovideo'>
-                      <Button
-                        icon={
-                          this.state.videoquestion
-                            ? fiVideoQuestionOn
-                            : fiVideoQuestionOff
-                        }
-                        id='bt-broadcast'
-                        className={
-                          this.state.videoquestion
-                            ? 'p-button-raised p-button-rounded p-m-2'
-                            : 'p-button-secondary p-button-raised p-button-rounded p-m-2'
-                        }
-                        onClick={() => {
-                          this.setState({
-                            videoquestion: !this.state.videoquestion
-                          })
-                        }}
-                      ></Button>
-                    </div>
-                  )}
-                <div className='p-m-1' key='sendmessage'>
-                  <Button
-                    icon={'pi pi-send'}
-                    className={
-                      this.state.chattext !== ''
-                        ? 'p-button-raised p-button-rounded p-m-2'
-                        : 'p-button-raised p-button-rounded p-m-2 hiddenElement'
-                    }
-                    disabled={Boolean(this.state.sendingChat)}
-                    onClick={this.sendChatMessage}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </OverlayPanel>
       </div>
     )
   }
@@ -829,21 +937,18 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
       const curpoll = this.state.curpoll
       pollsels =
         curpoll.children?.map((el, ind) => (
-          <div className='p-col-12' key={'pt' + ind}>
+          <div className='p-col-12 p-mb-2' key={'pt' + ind}>
             <Checkbox
-              inputId={'cb2-' + ind}
-              value={el.id}
-              onChange={this.onVoteSel}
+              id={'cb2-' + ind}
+              label={maybeUseLatex(el.name)}
+              onChange={(e) => this.onVoteSel(el.id, e.currentTarget.checked)}
               checked={
                 curpoll.multi
                   ? Array.isArray(this.state.votesel) &&
                     this.state.votesel.includes(el.id)
                   : this.state.votesel === el.id
               }
-            ></Checkbox>
-            <label htmlFor={'cb2-' + ind} className='p-checkbox-label p-m-2'>
-              {maybeUseLatex(el.name)}
-            </label>
+            />
           </div>
         )) ?? []
     }
@@ -859,99 +964,8 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
 
     return (
       <div>
-        <Toast
-          ref={(el) => {
-            this.toast = el
-          }}
-          position='bottom-left'
-        />
         {!this.state.tokenexpired && this.loadDataDialog()}
         {this.expiredTokenDialog()}
-        <OverlayPanel
-          ref={(el) => {
-            this.ossinfo = el
-          }}
-          showCloseIcon
-        >
-          <div className='p-grid'>
-            <div className='p-col-3'>
-              <img
-                src={this.experimental() ? failsLogoExp : failsLogo}
-                alt='FAILS logo'
-              />
-            </div>
-            <div className='p-col-9'>
-              <h4>
-                <b>FAILS</b> - components <br />
-                (Fancy automated internet lecture system)
-              </h4>
-              Copyright (C) 2015-2017 (original FAILS), <br />
-              2021- (FAILS Components) Marten Richter
-            </div>
-          </div>
-          Lectureapp version {import.meta.env.REACT_APP_VERSION} <br /> <br />
-          FAILS logo by chadkills <br />
-          Custom icons by icon_xpert786 and petedesignworks
-          <br /> <br />
-          Released under GNU Affero General Public License Version 3. <br />{' '}
-          <br />
-          Download the source code from{' '}
-          <a href='https://github.com/fails-components'>
-            https://github.com/fails-components
-          </a>{' '}
-          <br /> <br />
-          Build upon the shoulders of giants, see{' '}
-          <a href='/static/oss'> OSS attribution and licensing.</a> <br />
-          {(this.state.dataProcessingAgreementURL || this.state.imprintURL) && (
-            <React.Fragment>
-              <br />
-              Legal Notes for This Instance of FAILS:
-              <br />
-            </React.Fragment>
-          )}
-          {this.state.dataProcessingAgreementURL && (
-            <React.Fragment>
-              <a
-                href={this.state.dataProcessingAgreementURL}
-                target='_blank'
-                rel='noopener noreferrer'
-              >
-                {this.state.dataProcessingAgreementLabel ||
-                  'Data Processing Agreement'}
-              </a>
-              &nbsp;
-            </React.Fragment>
-          )}
-          {this.state.imprintURL && (
-            <React.Fragment>
-              <a
-                href={this.state.imprintURL}
-                target='_blank'
-                rel='noopener noreferrer'
-              >
-                {this.state.imprintLabel || 'Imprint'}
-              </a>
-            </React.Fragment>
-          )}
-          {this.state.identobj?.masterdigest && (
-            <React.Fragment>
-              <h4> Masterkey for E2E encryption:</h4>
-              <span
-                style={{
-                  fontFamily: 'monospace',
-                  fontVariantNumeric: 'slashed-zero',
-
-                  maxWidth: '20vw',
-                  display: 'block'
-                }}
-              >
-                {this.state.identobj?.masterdigest}
-              </span>
-              <br />
-              Compare the Masterkey to verify E2E encryption.
-            </React.Fragment>
-          )}
-        </OverlayPanel>
         {this.state.avinterfaceStarted && !this.state.avinterfaceHidden && (
           <FloatingVideo ref={this.floatvideo}>
             <VideoControl
@@ -1001,6 +1015,7 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
           hidden={!this.state.casttoscreens || !drawmode}
           informDraw={this.informDraw}
           experimental={this.experimental()}
+          features={this.features()}
           drawActivityMonitor={this.drawActivityMonitor}
           reportScroll={(change) => {
             this.setState((state) => ({
@@ -1064,12 +1079,18 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
         >
           {this.getButtons()}
         </div>
-        <Dialog
-          header='Poll'
-          visible={typeof this.state.polltask !== 'undefined'}
-          closable={this.state.polltask === 2}
-          style={{ maxWidth: '80vw', maxHeight: '80vh' }}
-          onHide={() => {
+        <Modal
+          title='Poll'
+          opened={typeof this.state.polltask !== 'undefined'}
+          withCloseButton={this.state.polltask === 2}
+          closeOnClickOutside={this.state.polltask === 2}
+          closeOnEscape={this.state.polltask === 2}
+          size='lg'
+          centered
+          zIndex={1100}
+          overlayProps={{ backgroundOpacity: 0.4 }}
+          shadow='xl'
+          onClose={() => {
             this.setState({
               polltask: undefined,
               votesel: undefined,
@@ -1095,11 +1116,15 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
                     this.state.votesel.length > 0
                   : Boolean(this.state.votesel)) && (
                   <Button
-                    label='Cast vote'
-                    icon='pi pi-chart-bar'
+                    color='failsPrimary'
+                    leftSection={
+                      <IconChartBar size={18} stroke={1.5} aria-hidden='true' />
+                    }
                     className='p-m-2'
                     onClick={this.onCastvote}
-                  />
+                  >
+                    Cast vote
+                  </Button>
                 )}
             </React.Fragment>
           )}
@@ -1116,8 +1141,7 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
               </h3>
               {polldata && (
                 <React.Fragment>
-                  <Chart
-                    type='bar'
+                  <BarChart
                     key='chart'
                     data={polldata}
                     options={{
@@ -1140,7 +1164,7 @@ export class FailsNotes extends FailsBasis<FailsBasisProps, FailsNotesState> {
               )}
             </React.Fragment>
           )}
-        </Dialog>
+        </Modal>
       </div>
     )
   }

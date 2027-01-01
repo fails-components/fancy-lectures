@@ -42,7 +42,7 @@ export default [
     },
     settings: {
       react: {
-        version: '17.0'
+        version: '19.0'
       }
     },
     rules: {
@@ -85,7 +85,7 @@ export default [
     },
     settings: {
       react: {
-        version: '17.0'
+        version: '19.0'
       }
     },
     rules: {
@@ -131,6 +131,7 @@ export default [
       'packages/avcomponents/**',
       'packages/avkeystore/**',
       'packages/avreactwidgets/**',
+      'packages/uicommon/**',
       'docs/**'
     ],
     languageOptions: {

@@ -18,16 +18,15 @@
 */
 import { faTv, faVolumeXmark } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-// eslint-disable-next-line import/extensions
-import { Button, type ButtonProps } from 'primereact/button'
-// eslint-disable-next-line import/extensions
-import { confirmPopup } from 'primereact/confirmpopup'
+import { IconBan, IconInfoCircle, IconX } from '@tabler/icons-react'
 import React from 'react'
 import {
   VideoControl,
   type AVState,
   type SpeakerSet
 } from '@fails-components/avreactwidgets'
+import { ConfirmPopoverButton } from './confirmpopoverbutton.tsx'
+import { FailsIconButton } from './failsiconbutton.tsx'
 
 export type VideoChatCloseCallback = () => void
 export type VideoChatCloseHookCallback = () => void
@@ -106,22 +105,25 @@ export class VideoChat extends React.Component<VideoChatProps, VideoChatState> {
   }
 
   render(): React.ReactElement {
-    const ttopts: ButtonProps['tooltipOptions'] = {
-      className: 'teal-tooltip',
-      position: 'top'
-    }
     const style: React.CSSProperties = {
       left: '0vw',
       top: '0vh',
       position: 'relative'
     }
 
-    const retobj = (
-      <React.Fragment>
-        <span className='p-toast-message-icon pi pi-info-circle'></span>
-        <div className='p-toast-message-text'>
+    return (
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+        <IconInfoCircle
+          size={24}
+          stroke={1.5}
+          style={{ marginTop: '4px', flexShrink: 0 }}
+          aria-hidden='true'
+        />
+        <div style={{ flex: 1 }}>
           <div className='buttonheadinggroup' key='buttonheading'>
-            <h3>{'A/V from ' + this.props.displayName} </h3>
+            <h3 style={{ margin: '0.25rem 0' }}>
+              {'A/V from ' + this.props.displayName}{' '}
+            </h3>
           </div>
           <div className='m-0 buttonbarparent' style={style}>
             <VideoControl
@@ -134,59 +136,55 @@ export class VideoChat extends React.Component<VideoChatProps, VideoChatState> {
             ></VideoControl>
           </div>
 
-          <div className='p-grid p-align-center'>
-            <div className='p-col-7'>
+          <div className='p-grid p-align-center' style={{ marginTop: '6px' }}>
+            <div
+              className='p-col-7'
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '4px' }}
+            >
               {this.props.closeHook && (
-                <Button
-                  icon='pi pi-times'
+                <FailsIconButton
+                  icon={<IconX size={18} stroke={1.5} aria-hidden='true' />}
                   key='closevideoquestion'
-                  className='p-button-danger p-button-outlined p-button-rounded p-m-2'
+                  color='failsDanger'
+                  variant='outline'
+                  raised={false}
+                  openDelay={0}
                   tooltip='Close Videoquestion for all users'
-                  tooltipOptions={ttopts}
                   onClick={this.props.closeHook}
                 />
               )}
-              <Button
-                icon='pi pi-ban'
+              <ConfirmPopoverButton
+                icon={<IconBan size={18} stroke={1.5} aria-hidden='true' />}
                 key='blockchat'
-                className='p-button-danger p-button-outlined p-button-rounded p-m-2'
+                color='failsDanger'
+                variant='outline'
                 tooltip='Block user from future messages'
-                tooltipOptions={ttopts}
-                onClick={(event) => {
-                  confirmPopup({
-                    target: event.currentTarget,
-                    message:
-                      'Do you want to block ' +
-                      this.props.displayName +
-                      ' from sending messages for the remaining session!',
-                    icon: 'pi pi-exclamation-triangle',
-                    accept: this.props.blockChat
-                  })
-                }}
+                message={
+                  'Do you want to block ' +
+                  this.props.displayName +
+                  ' from sending messages for the remaining session!'
+                }
+                onAccept={this.props.blockChat}
               />
-              <Button
-                icon='pi pi-info-circle'
-                className='p-button-danger p-button-outlined p-button-rounded p-m-2'
-                tooltip='Forensic report about user'
+              <ConfirmPopoverButton
+                icon={
+                  <IconInfoCircle size={18} stroke={1.5} aria-hidden='true' />
+                }
                 key='forensic'
-                tooltipOptions={ttopts}
-                onClick={(event) => {
-                  confirmPopup({
-                    target: event.currentTarget,
-                    message: (
-                      <div style={{ width: '30vw' }}>
-                        {'Forensic report: userhash: ' +
-                          this.props.userhash +
-                          ' Displayname: ' +
-                          this.props.displayName +
-                          '" You can copy and paste this and send it to your admin as evidence!'}
-                      </div>
-                    ),
-                    acceptLabel: 'Ok',
-                    rejectClassName: 'hiddenButton',
-                    icon: 'pi pi-exclamation-triangle'
-                  })
-                }}
+                color='failsDanger'
+                variant='outline'
+                tooltip='Forensic report about user'
+                acceptLabel='Ok'
+                alertOnly
+                message={
+                  <div style={{ width: '30vw' }}>
+                    {'Forensic report: userhash: ' +
+                      this.props.userhash +
+                      ' Displayname: ' +
+                      this.props.displayName +
+                      '" You can copy and paste this and send it to your admin as evidence!'}
+                  </div>
+                }
               />
             </div>
             <div className='p-col'>
@@ -205,9 +203,8 @@ export class VideoChat extends React.Component<VideoChatProps, VideoChatState> {
             </div>
           </div>
         </div>
-      </React.Fragment>
+      </div>
     )
-    return retobj
   }
 }
 
@@ -223,24 +220,24 @@ export class VideoChatSender extends React.Component<VideoChatSenderProps> {
   }
 
   render(): React.ReactElement {
-    const ttopts: ButtonProps['tooltipOptions'] = {
-      className: 'teal-tooltip',
-      position: 'top'
-    }
     const style: React.CSSProperties = {
       left: '0vw',
       top: '0vh',
       position: 'relative'
     }
     // props.id is for sending stuff
-    const retobj = (
-      <React.Fragment>
-        <span className='p-toast-message-icon pi pi-info-circle'></span>
-        <div className='p-toast-message-text'>
+    return (
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px' }}>
+        <IconInfoCircle
+          size={24}
+          stroke={1.5}
+          style={{ marginTop: '4px', flexShrink: 0 }}
+          aria-hidden='true'
+        />
+        <div style={{ flex: 1 }}>
           <div className='buttonheadinggroup' key='buttonheading'>
-            <h3> A/V Question</h3>
+            <h3 style={{ margin: '0.25rem 0' }}> A/V Question</h3>
           </div>
-          <br></br>
           <div className='m-0 buttonbarparent' style={style}>
             <VideoControl
               id={this.props.id}
@@ -249,23 +246,24 @@ export class VideoChatSender extends React.Component<VideoChatSenderProps> {
               noScreencast={true}
             ></VideoControl>
           </div>
-          <div className='p-grid p-align-center'>
+          <div className='p-grid p-align-center' style={{ marginTop: '6px' }}>
             <div className='p-col-7'>
               {this.props.closeHook && (
-                <Button
-                  icon='pi pi-times'
+                <FailsIconButton
+                  icon={<IconX size={18} stroke={1.5} aria-hidden='true' />}
                   key='closevideoquestion'
-                  className='p-button-danger p-button-outlined p-button-rounded p-m-2'
+                  color='failsDanger'
+                  variant='outline'
+                  raised={false}
+                  openDelay={0}
                   tooltip='Close Videoquestion'
-                  tooltipOptions={ttopts}
                   onClick={this.props.closeHook}
                 />
               )}
             </div>
           </div>
         </div>
-      </React.Fragment>
+      </div>
     )
-    return retobj
   }
 }

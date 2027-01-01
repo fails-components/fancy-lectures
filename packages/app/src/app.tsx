@@ -18,37 +18,69 @@
 */
 
 import React, { Component, Fragment } from 'react'
-/* eslint-disable import/extensions */
-import { Button } from 'primereact/button'
-import { ProgressSpinner } from 'primereact/progressspinner'
-import { Card } from 'primereact/card'
-import { Tree } from 'primereact/tree'
-import type TreeNode from 'primereact/treenode'
-import { InputText } from 'primereact/inputtext'
-import { ScrollPanel } from 'primereact/scrollpanel'
-import { Dropdown } from 'primereact/dropdown'
-import { Calendar } from 'primereact/calendar'
-import type { CalendarProps } from 'primereact/calendar'
-import { Dialog } from 'primereact/dialog'
-import { Toast } from 'primereact/toast'
-import { FileUpload } from 'primereact/fileupload'
-import { locale, addLocale } from 'primereact/api'
-import { ToggleButton } from 'primereact/togglebutton'
-import { confirmDialog } from 'primereact/confirmdialog'
-import { OverlayPanel } from 'primereact/overlaypanel'
-import { MultiSelect } from 'primereact/multiselect'
-import { DataTable } from 'primereact/datatable'
-import { Column } from 'primereact/column'
-import { Chips } from 'primereact/chips'
-import type TooltipOptions from 'primereact/tooltip/tooltipoptions'
-/* eslint-enable import/extensions */
-import { PictureSelect } from './pictureselect.tsx'
-import type { PictureSelectItem } from './pictureselect.tsx'
+import {
+  ActionIcon,
+  Button,
+  FileButton,
+  Group,
+  Loader,
+  Modal,
+  MultiSelect,
+  ScrollArea,
+  Select,
+  TagsInput,
+  TextInput,
+  Tooltip
+} from '@mantine/core'
+import { DatePickerInput } from '@mantine/dates'
+import {
+  FailsAboutPopover,
+  FailsTree,
+  openFailsConfirmModal,
+  PictureSelect,
+  showFailsToast
+} from '@fails-components/uicommon'
+import type {
+  FailsTreeNode,
+  PictureSelectItem
+} from '@fails-components/uicommon'
+// eslint-disable-next-line import/extensions
+import { maybeUseLatex } from '@fails-components/uicommon/latex'
+import dayjs from 'dayjs'
+import { FailsButton, FailsToggleButton } from './ui/failsbutton.tsx'
+import {
+  IconAlertTriangle,
+  IconCalendar,
+  IconCamera,
+  IconCloud,
+  IconCloudDownload,
+  IconCopy,
+  IconDeviceFloppy,
+  IconDownload,
+  IconFile,
+  IconFolderOpen,
+  IconInfoCircle,
+  IconLockOpen,
+  IconPencil,
+  IconPhoto,
+  IconPlayerPlay,
+  IconPlus,
+  IconQuestionMark,
+  IconRefresh,
+  IconSettings,
+  IconTags,
+  IconTrash,
+  IconUpload,
+  IconUsers,
+  IconX
+} from '@tabler/icons-react'
+import { FailsCard } from './ui/failscard.tsx'
+import { PaginatedTable } from './ui/paginatedtable.tsx'
+import type { PaginatedTableColumn } from './ui/paginatedtable.tsx'
 // eslint-disable-next-line camelcase
 import jwt_decode from 'jwt-decode'
 import axios from 'axios'
 import type { AxiosRequestConfig } from 'axios'
-import moment from 'moment'
 import Pica from 'pica'
 import ImageBlobReduce from 'image-blob-reduce'
 import { PDFGenerator } from './pdfgenerator.ts'
@@ -94,7 +126,6 @@ import type { Table } from 'dexie'
 import JSZip from 'jszip'
 import QrScanner from 'qr-scanner'
 import { JupyterEdit } from '@fails-components/jupyter-react-edit'
-import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import workerUrl from 'qr-scanner/qr-scanner-worker.min.js?url'
 
@@ -113,53 +144,6 @@ const cfg = new FailsConfig({ react: true })
 axios.defaults.baseURL = cfg.getURL('app')
 
 console.log('axios base', axios.defaults.baseURL, cfg.getURL('app'))
-
-addLocale('de', {
-  firstDayOfWeek: 1,
-  dayNames: [
-    'Sonntag',
-    'Montag',
-    'Dienstag',
-    'Mittwoch',
-    'Donnerstag',
-    'Freitag',
-    'Samstag'
-  ],
-  dayNamesShort: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'],
-  dayNamesMin: ['S', 'M', 'D', 'M', 'D', 'F', 'S'],
-  monthNames: [
-    'Januar',
-    'Februar',
-    'März',
-    'April',
-    'Mai',
-    'Juni',
-    'Juli',
-    'August',
-    'September',
-    'Oktober',
-    'November',
-    'Dezember'
-  ],
-  monthNamesShort: [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mai',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dez'
-  ],
-  today: 'Heute',
-  clear: 'Leer',
-  dateFormat: 'dd.mm.yy'
-})
-locale('de')
 
 const jupyterProxyDomains: string[] =
   import.meta.env.REACT_APP_JUPYTER_PROXY_DOMAINS.split(' ').map(
@@ -237,7 +221,7 @@ interface PDFGenerateState {
   zip?: Uint8Array
 }
 
-interface PollTreeNode extends TreeNode {
+interface PollTreeNode extends FailsTreeNode {
   id: string
   type: 'question' | 'answer' | 'add'
   name?: string
@@ -247,13 +231,13 @@ interface PollTreeNode extends TreeNode {
   children?: PollTreeNode[]
 }
 
-interface JupyterTreeNode extends TreeNode {
+interface JupyterTreeNode extends FailsTreeNode {
   id: string
   type: 'notebook' | 'app' | 'upload'
   name?: string
   filename?: string
   url?: string
-  date?: moment.Moment
+  date?: dayjs.Dayjs
   presentDownload?: NotebookDownloadMode
   note?: string
   ipynbid?: string
@@ -261,13 +245,9 @@ interface JupyterTreeNode extends TreeNode {
   children?: JupyterTreeNode[]
 }
 
-interface LectureTreeNode extends TreeNode {
+interface LectureTreeNode extends FailsTreeNode {
   type: 'folder' | 'lecture'
   children?: LectureTreeNode[]
-}
-
-interface PrimeReactFile extends File {
-  objectURL?: string
 }
 
 interface PDFGenerateOptions {
@@ -336,6 +316,7 @@ interface AppState {
   dataProcessingAgreementLabel?: string
   imprintURL?: string
   imprintLabel?: string
+  aboutOpened: boolean
 }
 
 class QRScan extends Component<QRScanProps, QRScanState> {
@@ -401,13 +382,17 @@ class QRScan extends Component<QRScanProps, QRScanState> {
         {this.state.nocamera && <div>No camera available</div>}
         <video
           ref={this.videoele}
-          style={{ display: this.state.qron ? 'block' : 'none', width: '60vw' }}
+          style={{
+            display: this.state.qron ? 'block' : 'none',
+            width: '60vw',
+            maxWidth: '100%',
+            maxHeight: '70vh'
+          }}
         ></video>
         {!this.state.qron && (
-          <Button
-            icon='pi pi-camera'
+          <FailsButton
+            icon={IconCamera}
             label='Turn on QR reader'
-            className='p-button-primary p-p-1'
             onClick={this.turnQRon}
           />
         )}
@@ -447,13 +432,11 @@ class DBManager {
 }
 
 class App extends Component<AppProps, AppState> {
-  private pictureupload: React.RefObject<FileUpload | null>
-  private bgpdfupload: React.RefObject<FileUpload | null>
+  private pictureUploadReset: React.RefObject<(() => void) | null>
+  private bgpdfUploadReset: React.RefObject<(() => void) | null>
   private jupyteredit: React.RefObject<JupyterEdit | null>
-  private messages: Toast | null = null
-  private copyingop: OverlayPanel | null = null
   private tokentimerid?: number
-  private tokentimeout?: moment.Moment
+  private tokentimeout?: dayjs.Dayjs
   private tokenrenewing = false
 
   constructor(props: AppProps) {
@@ -501,11 +484,12 @@ class App extends Component<AppProps, AppState> {
       token,
       decodedtoken,
       requestappversion,
-      requestfeatures
+      requestfeatures,
+      aboutOpened: false
     }
 
-    this.pictureupload = React.createRef<FileUpload>()
-    this.bgpdfupload = React.createRef<FileUpload>()
+    this.pictureUploadReset = React.createRef<(() => void) | null>()
+    this.bgpdfUploadReset = React.createRef<(() => void) | null>()
     this.jupyteredit = React.createRef<JupyterEdit>()
 
     this.pollTemplate = this.pollTemplate.bind(this)
@@ -583,7 +567,8 @@ class App extends Component<AppProps, AppState> {
         const config = res.data
         console.log('We got an app config', config)
         if (config?.maintenance?.message) {
-          this.messages?.show({
+          showFailsToast({
+            id: 'fails-admin-message',
             severity: 'info',
             sticky: true,
             summary: 'Administrative message',
@@ -651,26 +636,48 @@ class App extends Component<AppProps, AppState> {
     }
   }
 
-  private onChangeCalendar(
-    e: Parameters<NonNullable<CalendarProps['onChange']>>[0]
-  ): void {
-    console.log('onChangeCal', e)
-    if (e.value instanceof Date) {
-      this.patchLectureDetails({ date: e.value })
+  private onChangeCalendar(value: string | null): void {
+    console.log('onChangeCal', value)
+    if (value) {
+      const parsed = dayjs(value, 'YYYY-MM-DD')
+      if (parsed.isValid()) {
+        this.patchLectureDetails({ date: parsed.toDate() })
+      }
     }
+  }
+
+  private openConfirm(
+    header: string,
+    message: string,
+    onConfirm: () => void
+  ): void {
+    openFailsConfirmModal({
+      title: header,
+      message,
+      icon: (
+        <IconAlertTriangle
+          size={22}
+          stroke={1.5}
+          style={{ color: '#ff7c37', flexShrink: 0 }}
+          aria-hidden='true'
+        />
+      ),
+      confirmLabel: 'Yes',
+      cancelLabel: 'No',
+      cancelProps: { variant: 'subtle', color: 'failsPrimary' },
+      onConfirm
+    })
   }
 
   private errorMessage(error: unknown): void {
     console.log('Error', error)
-    if (this.messages) {
-      const name = error instanceof Error ? error.name : 'Error'
-      const message = error instanceof Error ? error.message : String(error)
-      this.messages.show({
-        severity: 'error',
-        summary: name,
-        detail: message
-      })
-    }
+    const name = error instanceof Error ? error.name : 'Error'
+    const message = error instanceof Error ? error.message : String(error)
+    showFailsToast({
+      severity: 'error',
+      summary: name,
+      detail: message
+    })
   }
 
   private async downloadRawData({
@@ -688,7 +695,7 @@ class App extends Component<AppProps, AppState> {
       })
       if (response) {
         if (response.data.error) {
-          this.messages?.show({
+          showFailsToast({
             severity: 'error',
             summary: 'get /app/lecture/pdfdata failed',
             detail: response.data.error
@@ -777,7 +784,7 @@ class App extends Component<AppProps, AppState> {
       })
       if (response) {
         if (response.data.error) {
-          this.messages?.show({
+          showFailsToast({
             severity: 'error',
             summary: 'get /app/lecture/pdfdata failed',
             detail: response.data.error
@@ -862,14 +869,11 @@ class App extends Component<AppProps, AppState> {
   }
 
   private openNotebookWarn(): void {
-    confirmDialog({
-      message:
-        'After starting no removal, change or adding of a background PDF is possible, proceed?',
-      header: 'Confirm lecture start',
-      icon: 'pi pi-exclamation-triangle',
-      accept: this.openNotebook,
-      reject: () => {} // do nothing
-    })
+    this.openConfirm(
+      'Confirm lecture start',
+      'After starting no removal, change or adding of a background PDF is possible, proceed?',
+      this.openNotebook
+    )
   }
 
   private getAppURL(): string {
@@ -914,21 +918,21 @@ class App extends Component<AppProps, AppState> {
       )
       if (response) {
         if (response.data.error) {
-          this.messages?.show({
+          showFailsToast({
             severity: 'error',
             summary: 'get /app/lecture/studenttoken failed',
             detail: response.data.error
           })
           newwindow?.close()
         } else {
-          this.messages?.show({
+          showFailsToast({
             severity: 'info',
             summary: 'Open student notes..',
             detail: 'in new tab!'
           })
 
           if (!newwindow) {
-            this.messages?.show({
+            showFailsToast({
               severity: 'error',
               summary: 'opening new window failed!',
               detail: response.data.error
@@ -991,14 +995,14 @@ class App extends Component<AppProps, AppState> {
       )
       if (response) {
         if (response.data.error) {
-          this.messages?.show({
+          showFailsToast({
             severity: 'error',
             summary: 'get /app/lecture/notepadtoken failed',
             detail: response.data.error
           })
           newwindow?.close()
         } else {
-          this.messages?.show({
+          showFailsToast({
             severity: 'info',
             summary: 'Open notebook..',
             detail: 'in new tab!'
@@ -1008,7 +1012,7 @@ class App extends Component<AppProps, AppState> {
           console.log("URL", process.env.REACT_APP_NOTEPAD_BASE_URL); */
 
           if (!newwindow) {
-            this.messages?.show({
+            showFailsToast({
               severity: 'error',
               summary: 'opening new window failed!',
               detail: response.data.error
@@ -1042,25 +1046,20 @@ class App extends Component<AppProps, AppState> {
     }
   }
 
-  private async uploadPicture(input: {
-    files?: PrimeReactFile[]
-  }): Promise<void> {
+  private async uploadPicture(input: { files?: File[] }): Promise<void> {
     if (input.files && input.files.length > 0) {
-      if (this.messages)
-        this.messages.show({
-          severity: 'info',
-          summary: 'File upload started',
-          detail: 'We started a fileupload and creating a thumbnail!'
-        })
+      showFailsToast({
+        severity: 'info',
+        summary: 'File upload started',
+        detail: 'We started a fileupload and creating a thumbnail!'
+      })
       // ok fine we have now to generate a thumbnail
       try {
         const picture = input.files[0]
         const supportedMime = ['image/jpeg', 'image/png']
         let blob: Blob
         if (supportedMime.includes(picture.type)) {
-          blob = picture.objectURL
-            ? await fetch(picture.objectURL).then((r) => r.blob())
-            : picture
+          blob = picture
         } else {
           // use reduce as image converter
           blob = await reduce.toBlob(picture, { max: 1920 })
@@ -1081,13 +1080,13 @@ class App extends Component<AppProps, AppState> {
         )
         if (response) {
           if (response.data.error) {
-            this.messages?.show({
+            showFailsToast({
               severity: 'error',
               summary: 'get /app/lecture/picture failed',
               detail: response.data.error
             })
           } else {
-            this.messages?.show({
+            showFailsToast({
               severity: 'info',
               summary: 'File upload completed',
               detail: 'Picture and thumbnail upload successfully completed!'
@@ -1100,7 +1099,7 @@ class App extends Component<AppProps, AppState> {
 
         console.log("picture col", { filename: picture.name, picture: blob, thumbnail: thumbnail }); */
 
-        if (this.pictureupload.current) this.pictureupload.current.clear()
+        this.pictureUploadReset.current?.()
         this.getLectureDetails().catch((error) =>
           console.log('Problem get Lectdetails:', error)
         )
@@ -1116,14 +1115,13 @@ class App extends Component<AppProps, AppState> {
       let none = true
       const data = new FormData()
       if (input.files && input.files.length > 0) {
-        if (this.messages)
-          this.messages.show({
-            severity: 'info',
-            summary: 'File upload started',
-            detail: 'We started a PDF upload!'
-          })
+        showFailsToast({
+          severity: 'info',
+          summary: 'File upload started',
+          detail: 'We started a PDF upload!'
+        })
         const pdf = input.files[0]
-        const blob = new Blob([pdf], { type: 'application/pdf' }) // await fetch(pdf.objectURL).then(r => r.blob());
+        const blob = new Blob([pdf], { type: 'application/pdf' })
         data.append('filename', pdf.name)
         data.append('SIZE_file', String(blob.size))
         data.append('file', blob)
@@ -1139,15 +1137,14 @@ class App extends Component<AppProps, AppState> {
       )
       if (response) {
         if (response.data.error) {
-          if (this.messages)
-            this.messages.show({
-              severity: 'error',
-              summary: 'get /app/lecture/bgpdf failed',
-              detail: response.data.error
-            })
+          showFailsToast({
+            severity: 'error',
+            summary: 'get /app/lecture/bgpdf failed',
+            detail: response.data.error
+          })
         } else {
           if (!none)
-            this.messages?.show({
+            showFailsToast({
               severity: 'info',
               summary: 'File upload completed',
               detail: 'PDF upload successfully completed!'
@@ -1155,7 +1152,7 @@ class App extends Component<AppProps, AppState> {
         }
       }
 
-      if (this.bgpdfupload.current) this.bgpdfupload.current.clear()
+      this.bgpdfUploadReset.current?.()
       this.getLectureDetails().catch((error) =>
         console.log('Problem get Lectdetails:', error)
       )
@@ -1175,12 +1172,11 @@ class App extends Component<AppProps, AppState> {
         this.errorMessage(new Error('Missing notebook metadata'))
         return
       }
-      if (this.messages)
-        this.messages.show({
-          severity: 'info',
-          summary: 'File upload started',
-          detail: 'We started a upload for your Jupyter notebook!'
-        })
+      showFailsToast({
+        severity: 'info',
+        summary: 'File upload started',
+        detail: 'We started a upload for your Jupyter notebook!'
+      })
       // ok fine we have now to generate a thumbnail
       try {
         const fileData = JSON.stringify(file)
@@ -1206,13 +1202,13 @@ class App extends Component<AppProps, AppState> {
         )
         if (response) {
           if (response.data.error) {
-            this.messages?.show({
+            showFailsToast({
               severity: 'error',
               summary: 'get /app/lecture/ipynb failed',
               detail: response.data.error
             })
           } else {
-            this.messages?.show({
+            showFailsToast({
               severity: 'info',
               summary: 'File upload completed',
               detail: 'Jupyter notebook upload completed!'
@@ -1231,14 +1227,14 @@ class App extends Component<AppProps, AppState> {
 
   private checkTokenRenew(): void {
     if (!this.tokentimeout) return
-    const delay = this.tokentimeout.diff(moment()).valueOf()
+    const delay = this.tokentimeout.diff(dayjs()).valueOf()
     if (
       delay < 61 * 1000 ||
       (this.state.showrenew !== false &&
         Math.abs(delay - this.state.showrenew) > 60 * 1000)
     ) {
       if (this.state.decodedtoken && this.state.decodedtoken.maxrenew < 1) {
-        this.tokentimeout = moment() // we can not renew so time out!
+        this.tokentimeout = dayjs() // we can not renew so time out!
         this.setState({ showrenew: -1 })
       }
       if (this.state.jupyteredit && delay > 0 && !this.tokenrenewing) {
@@ -1262,26 +1258,23 @@ class App extends Component<AppProps, AppState> {
         } else {
           console.log('Error', error)
         }
-        if (this.messages) {
-          const name = error instanceof Error ? error.name : 'Error'
-          const message = error instanceof Error ? error.message : String(error)
-          this.messages.show({
-            severity: 'error',
-            summary: name,
-            detail: message
-          })
-        }
+        const name = error instanceof Error ? error.name : 'Error'
+        const message = error instanceof Error ? error.message : String(error)
+        showFailsToast({
+          severity: 'error',
+          summary: name,
+          detail: message
+        })
         this.tokenrenewing = false
       })
       .then((response) => {
         if (response) {
           if (response.data.error) {
-            if (this.messages)
-              this.messages.show({
-                severity: 'error',
-                summary: 'get /app/token failed',
-                detail: response.data.error
-              })
+            showFailsToast({
+              severity: 'error',
+              summary: 'get /app/token failed',
+              detail: response.data.error
+            })
             console.log(
               'Server error token renewal',
               response.data.error,
@@ -1292,8 +1285,7 @@ class App extends Component<AppProps, AppState> {
               response.data.token
             )
             console.log('token details', decodedtoken)
-            // console.log(moment.unix(jwt_decode(response.data.token).exp).format() );
-            this.tokentimeout = moment.unix(decodedtoken.exp)
+            this.tokentimeout = dayjs.unix(decodedtoken.exp)
             this.setState({
               token: response.data.token,
               decodedtoken,
@@ -1319,12 +1311,11 @@ class App extends Component<AppProps, AppState> {
       // console.log("post response", response);
       if (response) {
         if (response.data.error) {
-          if (this.messages)
-            this.messages.show({
-              severity: 'error',
-              summary: 'post /app/lecture/copy failed',
-              detail: response.data.error
-            })
+          showFailsToast({
+            severity: 'error',
+            summary: 'post /app/lecture/copy failed',
+            detail: response.data.error
+          })
         } else {
           this.getLectureDetails().catch((error) =>
             console.log('Problem get Lectdetails:', error)
@@ -1347,12 +1338,11 @@ class App extends Component<AppProps, AppState> {
       // console.log("post response", response);
       if (response) {
         if (response.data.error) {
-          if (this.messages)
-            this.messages.show({
-              severity: 'error',
-              summary: 'post /app/lecture/auth failed',
-              detail: response.data.error
-            })
+          showFailsToast({
+            severity: 'error',
+            summary: 'post /app/lecture/auth failed',
+            detail: response.data.error
+          })
         } else {
           this.setState({ logincode: '', logindia: false })
         }
@@ -1396,12 +1386,11 @@ class App extends Component<AppProps, AppState> {
       // console.log("patch response", response);
       if (response) {
         if (response.data.error) {
-          if (this.messages)
-            this.messages.show({
-              severity: 'error',
-              summary: 'patch /app/lecture/course failed',
-              detail: response.data.error
-            })
+          showFailsToast({
+            severity: 'error',
+            summary: 'patch /app/lecture/course failed',
+            detail: response.data.error
+          })
         } else {
           this.getLectureDetails().catch((error) =>
             console.log('Problem patch course details:', error)
@@ -1424,12 +1413,11 @@ class App extends Component<AppProps, AppState> {
       // console.log("patch response", response);
       if (response) {
         if (response.data.error) {
-          if (this.messages)
-            this.messages.show({
-              severity: 'error',
-              summary: 'patch /app/lecture failed',
-              detail: response.data.error
-            })
+          showFailsToast({
+            severity: 'error',
+            summary: 'patch /app/lecture failed',
+            detail: response.data.error
+          })
         } else {
           this.getLectureDetails().catch((error) =>
             console.log('Problem patch Lectdetails:', error)
@@ -1450,12 +1438,11 @@ class App extends Component<AppProps, AppState> {
       )
       if (response) {
         if (response.data.error) {
-          if (this.messages)
-            this.messages.show({
-              severity: 'error',
-              summary: 'get /app/lecture failed',
-              detail: response.data.error
-            })
+          showFailsToast({
+            severity: 'error',
+            summary: 'get /app/lecture failed',
+            detail: response.data.error
+          })
           return
         }
         console.log('lecture details', response.data)
@@ -1484,12 +1471,11 @@ class App extends Component<AppProps, AppState> {
       )
       if (response) {
         if (!Array.isArray(response.data) && response.data.error) {
-          if (this.messages)
-            this.messages.show({
-              severity: 'error',
-              summary: 'get /app/lectures failed',
-              detail: response.data.error
-            })
+          showFailsToast({
+            severity: 'error',
+            summary: 'get /app/lectures failed',
+            detail: response.data.error
+          })
         } else if (Array.isArray(response.data)) {
           console.log('lectures', response.data)
           this.setState({ lectures: response.data })
@@ -1508,12 +1494,11 @@ class App extends Component<AppProps, AppState> {
       )
       if (response) {
         if (response.data.error) {
-          if (this.messages)
-            this.messages.show({
-              severity: 'error',
-              summary: 'get /cloudstatus failed',
-              detail: response.data.error
-            })
+          showFailsToast({
+            severity: 'error',
+            summary: 'get /cloudstatus failed',
+            detail: response.data.error
+          })
         } else {
           console.log('cloud state', response.data)
           this.setState({ curcloudstate: response.data })
@@ -1578,13 +1563,7 @@ class App extends Component<AppProps, AppState> {
     this.patchLectureDetails({ removepolls: tochange })
   }
 
-  private pollTemplate(treeNode: TreeNode): React.ReactNode {
-    const node = treeNode as PollTreeNode
-    const ttopts: TooltipOptions = {
-      className: 'teal-tooltip',
-      position: 'top',
-      showDelay: 1000
-    }
+  private pollTemplate(node: PollTreeNode): React.ReactNode {
     let changepollid = node.id
     if (node.type === 'add')
       changepollid = Math.random().toString(36).substr(2, 9)
@@ -1662,115 +1641,134 @@ class App extends Component<AppProps, AppState> {
     switch (node.type) {
       case 'question': {
         return (
-          <span className='p-buttonset'>
+          <span
+            className='fails-buttonset'
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
             {!this.state.ispolledit[node.id] ? (
-              <Button
-                className='p-button-text p-button-secondary fails-tree'
-                tooltip={'Question text'}
-                tooltipOptions={ttopts}
+              <FailsButton
+                variant='subtle'
+                intent='secondary'
+                compact
+                tooltip='Question text'
+                tealTooltip
               >
-                <span className='p-button-label p-c'>
-                  {node.name ? this.maybeUseLatex(node.name) : ''}
-                </span>
-              </Button>
+                {node.name ? maybeUseLatex(node.name) : ''}
+              </FailsButton>
             ) : (
               <React.Fragment>
-                <InputText
-                  value={this.state.polledittext[node.id]}
-                  onChange={(e) =>
-                    this.setState((state) => {
-                      const toret = { polledittext: state.polledittext }
-                      toret.polledittext[node.id] = e.target.value
-                      return toret
-                    })
-                  }
-                  placeholder='Edit...'
-                  tooltip={'Edit question'}
-                  tooltipOptions={ttopts}
-                  className='p-inputtext-sm'
-                ></InputText>
-                <Button
-                  icon='pi pi-save'
-                  className='p-button-text p-button-sm'
-                  tooltip={'Save edited question'}
-                  tooltipOptions={ttopts}
-                  iconPos='right'
+                <Tooltip
+                  label='Edit question'
+                  position='top'
+                  openDelay={1000}
+                  classNames={{ tooltip: 'fails-teal-tooltip' }}
+                >
+                  <TextInput
+                    size='sm'
+                    value={this.state.polledittext[node.id] ?? ''}
+                    onChange={(e) => {
+                      const val = e.currentTarget.value
+                      this.setState((state) => ({
+                        polledittext: { ...state.polledittext, [node.id]: val }
+                      }))
+                    }}
+                    placeholder='Edit...'
+                  />
+                </Tooltip>
+                <FailsButton
+                  icon={IconDeviceFloppy}
+                  variant='subtle'
+                  size='xs'
+                  tooltip='Save edited question'
+                  tealTooltip
                   onClick={changepolltext}
                 />
               </React.Fragment>
             )}
-            <ToggleButton
+            <FailsToggleButton
               checked={!!node.multi}
-              className='p-button-text p-button-sm p-button-outlined fails-tree'
+              size='sm'
+              compact
               onLabel='multiple'
               offLabel='single'
-              tooltip={'Switch between single and multiple answers'}
-              tooltipOptions={ttopts}
-              onChange={(e) =>
-                this.changePoll({ id: changepollid, multi: e.value })
+              tooltip='Switch between single and multiple answers'
+              tealTooltip
+              onChange={(val) =>
+                this.changePoll({ id: changepollid, multi: val })
               }
             />
             {!this.state.ispolledit[node.id] && (
-              <Button
-                icon='pi pi-pencil'
-                className='p-button-text p-button-sm'
-                iconPos='right'
-                tooltip={'Edit question text'}
-                tooltipOptions={ttopts}
+              <FailsButton
+                icon={IconPencil}
+                variant='subtle'
+                size='xs'
+                tooltip='Edit question text'
+                tealTooltip
                 onClick={starteditpoll}
               />
             )}
             {!this.state.ispolledittextnote[node.id] ? (
               node.note && (
-                <Button
+                <FailsButton
                   label={node.note}
-                  className='p-button-text p-button-secondary fails-tree'
-                  tooltip={'Internal note'}
-                  tooltipOptions={ttopts}
-                ></Button>
+                  variant='subtle'
+                  intent='secondary'
+                  compact
+                  tooltip='Internal note'
+                  tealTooltip
+                />
               )
             ) : (
               <React.Fragment>
-                <InputText
-                  value={this.state.polledittextnote[node.id]}
-                  onChange={(e) =>
-                    this.setState((state) => {
-                      const toret = { polledittextnote: state.polledittextnote }
-                      toret.polledittextnote[node.id] = e.target.value
-                      return toret
-                    })
-                  }
-                  placeholder='Internal note...'
-                  tooltip={'Edit internal note'}
-                  tooltipOptions={ttopts}
-                  className='p-inputtext-sm'
-                ></InputText>
-                <Button
-                  icon='pi pi-save'
-                  className='p-button-text p-button-sm'
-                  tooltip={'Save edited internalnote'}
-                  tooltipOptions={ttopts}
-                  iconPos='right'
+                <Tooltip
+                  label='Edit internal note'
+                  position='top'
+                  openDelay={1000}
+                  classNames={{ tooltip: 'fails-teal-tooltip' }}
+                >
+                  <TextInput
+                    size='sm'
+                    value={this.state.polledittextnote[node.id] ?? ''}
+                    onChange={(e) => {
+                      const val = e.currentTarget.value
+                      this.setState((state) => ({
+                        polledittextnote: {
+                          ...state.polledittextnote,
+                          [node.id]: val
+                        }
+                      }))
+                    }}
+                    placeholder='Internal note...'
+                  />
+                </Tooltip>
+                <FailsButton
+                  icon={IconDeviceFloppy}
+                  variant='subtle'
+                  size='xs'
+                  tooltip='Save edited internalnote'
+                  tealTooltip
                   onClick={changepollnote}
                 />
               </React.Fragment>
             )}
             {!this.state.ispolledittextnote[node.id] && (
-              <Button
-                icon={node.note ? 'pi pi-pencil' : 'pi pi-plus'}
-                className='p-button-text p-button-sm'
-                iconPos='right'
-                tooltip={'Add/Edit internal note'}
-                tooltipOptions={ttopts}
+              <FailsButton
+                icon={node.note ? IconPencil : IconPlus}
+                variant='subtle'
+                size='xs'
+                tooltip='Add/Edit internal note'
+                tealTooltip
                 onClick={starteditpollnote}
               />
             )}
-            <Button
-              icon='pi pi-trash'
-              className='p-button-text p-button-sm p-button-danger'
-              tooltip={'Delete question'}
-              tooltipOptions={ttopts}
-              iconPos='right'
+            <FailsButton
+              icon={IconTrash}
+              variant='subtle'
+              size='xs'
+              intent='danger'
+              tooltip='Delete question'
+              tealTooltip
               onClick={deletepoll}
             />
           </span>
@@ -1778,59 +1776,68 @@ class App extends Component<AppProps, AppState> {
       }
       case 'answer': {
         return (
-          <span className='p-buttonset'>
+          <span
+            className='fails-buttonset'
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
             {!this.state.ispolledit[node.id] ? (
-              <Button
-                className='p-button-text p-button-secondary fails-tree'
-                tooltip={'Answer text'}
-                tooltipOptions={ttopts}
+              <FailsButton
+                variant='subtle'
+                intent='secondary'
+                compact
+                tooltip='Answer text'
+                tealTooltip
               >
-                <span className='p-button-label p-c'>
-                  {node.name ? this.maybeUseLatex(node.name) : ''}
-                </span>
-              </Button>
+                {node.name ? maybeUseLatex(node.name) : ''}
+              </FailsButton>
             ) : (
               <React.Fragment>
-                <InputText
-                  value={this.state.polledittext[node.id]}
-                  onChange={(e) =>
-                    this.setState((state) => {
-                      const toret = { polledittext: state.polledittext }
-                      toret.polledittext[node.id] = e.target.value
-                      return toret
-                    })
-                  }
-                  placeholder='Edit...'
-                  tooltip={'Edit answer text'}
-                  tooltipOptions={ttopts}
-                  className='p-inputtext-sm'
-                ></InputText>
-                <Button
-                  icon='pi pi-save'
-                  className='p-button-text p-button-sm'
-                  iconPos='right'
-                  tooltip={'Save answer text'}
-                  tooltipOptions={ttopts}
+                <Tooltip
+                  label='Edit answer text'
+                  position='top'
+                  openDelay={1000}
+                  classNames={{ tooltip: 'fails-teal-tooltip' }}
+                >
+                  <TextInput
+                    size='sm'
+                    value={this.state.polledittext[node.id] ?? ''}
+                    onChange={(e) => {
+                      const val = e.currentTarget.value
+                      this.setState((state) => ({
+                        polledittext: { ...state.polledittext, [node.id]: val }
+                      }))
+                    }}
+                    placeholder='Edit...'
+                  />
+                </Tooltip>
+                <FailsButton
+                  icon={IconDeviceFloppy}
+                  variant='subtle'
+                  size='xs'
+                  tooltip='Save answer text'
+                  tealTooltip
                   onClick={changepolltext}
                 />
               </React.Fragment>
             )}
             {!this.state.ispolledit[node.id] && (
-              <Button
-                icon='pi pi-pencil'
-                className='p-button-text p-button-sm'
-                iconPos='right'
-                tooltip={'Edit answer text'}
-                tooltipOptions={ttopts}
+              <FailsButton
+                icon={IconPencil}
+                variant='subtle'
+                size='xs'
+                tooltip='Edit answer text'
+                tealTooltip
                 onClick={starteditpoll}
               />
             )}
-            <Button
-              icon='pi pi-trash'
-              className='p-button-text p-button-sm p-button-danger'
-              iconPos='right'
-              tooltip={'Delete question'}
-              tooltipOptions={ttopts}
+            <FailsButton
+              icon={IconTrash}
+              variant='subtle'
+              size='xs'
+              intent='danger'
+              tooltip='Delete question'
+              tealTooltip
               onClick={deletepoll}
             />
           </span>
@@ -1838,28 +1845,38 @@ class App extends Component<AppProps, AppState> {
       }
       case 'add': {
         return (
-          <div>
-            <InputText
-              value={this.state.polledittext[node.id]}
-              onChange={(e) =>
-                this.setState((state) => {
-                  const toret = { polledittext: state.polledittext }
-                  toret.polledittext[node.id] = e.target.value
-                  return toret
-                })
-              }
-              placeholder='Add...'
-              tooltip={'Edit new text'}
-              tooltipOptions={ttopts}
-              className='p-inputtext-sm'
-            ></InputText>
+          <div
+            className='fails-buttonset'
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <Tooltip
+              label='Edit new text'
+              position='top'
+              openDelay={1000}
+              classNames={{ tooltip: 'fails-teal-tooltip' }}
+            >
+              <TextInput
+                size='sm'
+                value={this.state.polledittext[node.id] ?? ''}
+                onChange={(e) => {
+                  const val = e.currentTarget.value
+                  this.setState((state) => ({
+                    polledittext: { ...state.polledittext, [node.id]: val }
+                  }))
+                }}
+                placeholder='Add...'
+              />
+            </Tooltip>
             {this.state.polledittext[node.id] &&
               this.state.polledittext[node.id].toString().length > 0 && (
-                <Button
-                  icon='pi pi-plus'
-                  className='p-button-rounded p-button-text'
-                  tooltip={'Add element'}
-                  tooltipOptions={ttopts}
+                <FailsButton
+                  icon={IconPlus}
+                  variant='subtle'
+                  rounded
+                  size='xs'
+                  tooltip='Add element'
+                  tealTooltip
                   onClick={changepolltext}
                 />
               )}
@@ -1892,8 +1909,7 @@ class App extends Component<AppProps, AppState> {
     this.patchLectureDetails({ ipynbs: tochange })
   }
 
-  private jupyterTemplate(treeNode: TreeNode): React.ReactNode {
-    const node = treeNode as JupyterTreeNode
+  private jupyterTemplate(node: JupyterTreeNode): React.ReactNode {
     let isStudent = false
     let canEdit = false
     if (this.state.token && this.state.decodedtoken) {
@@ -1903,11 +1919,6 @@ class App extends Component<AppProps, AppState> {
       if (this.state.decodedtoken.role.includes('audience')) {
         isStudent = true
       }
-    }
-    const ttopts: TooltipOptions = {
-      className: 'teal-tooltip',
-      position: 'top',
-      showDelay: 1000
     }
     switch (node.type) {
       case 'notebook': {
@@ -1964,41 +1975,54 @@ class App extends Component<AppProps, AppState> {
           })
         }
         return (
-          <span className='p-buttonset'>
+          <span
+            className='fails-buttonset'
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
             {!this.state.isjupytereditname[node.id] ? (
-              <Button
+              <FailsButton
                 label={
                   node.name +
                   (canEdit && node.date
                     ? ' (' + node.date.format('D.M.YYYY') + ')'
                     : '')
                 }
-                className='p-button-text p-button-secondary fails-tree'
+                variant='subtle'
+                intent='secondary'
+                compact
                 tooltip={node.filename}
-                tooltipOptions={ttopts}
-              ></Button>
+                tealTooltip
+              />
             ) : (
               <React.Fragment>
-                <InputText
-                  value={this.state.jupytereditname[node.id]}
-                  onChange={(e) =>
-                    this.setState((state) => {
-                      const toret = { jupytereditname: state.jupytereditname }
-                      toret.jupytereditname[node.id] = e.target.value
-                      return toret
-                    })
-                  }
-                  placeholder='Edit...'
-                  tooltip={'Edit notebook name'}
-                  tooltipOptions={ttopts}
-                  className='p-inputtext-sm'
-                ></InputText>
-                <Button
-                  icon='pi pi-save'
-                  className='p-button-text p-button-sm'
-                  iconPos='right'
-                  tooltip={'Save poll name'}
-                  tooltipOptions={ttopts}
+                <Tooltip
+                  label='Edit notebook name'
+                  position='top'
+                  openDelay={1000}
+                  classNames={{ tooltip: 'fails-teal-tooltip' }}
+                >
+                  <TextInput
+                    size='sm'
+                    value={this.state.jupytereditname[node.id] ?? ''}
+                    onChange={(e) => {
+                      const val = e.currentTarget.value
+                      this.setState((state) => ({
+                        jupytereditname: {
+                          ...state.jupytereditname,
+                          [node.id]: val
+                        }
+                      }))
+                    }}
+                    placeholder='Edit...'
+                  />
+                </Tooltip>
+                <FailsButton
+                  icon={IconDeviceFloppy}
+                  variant='subtle'
+                  size='xs'
+                  tooltip='Save poll name'
+                  tealTooltip
                   onClick={changeeditname}
                 />
               </React.Fragment>
@@ -2006,18 +2030,19 @@ class App extends Component<AppProps, AppState> {
             {canEdit && (
               <Fragment>
                 {!this.state.isjupytereditname[node.id] && (
-                  <Button
-                    icon='pi pi-pencil'
-                    className='p-button-text p-button-sm'
-                    iconPos='right'
+                  <FailsButton
+                    icon={IconPencil}
+                    variant='subtle'
+                    size='xs'
                     onClick={starteditname}
                     tooltip='Edit notebook name'
-                    tooltipOptions={ttopts}
+                    tealTooltip
                   />
                 )}
-                <ToggleButton
+                <FailsToggleButton
                   checked={node.presentDownload !== 'no'}
-                  className='p-button-text p-button-sm p-button-outlined fails-tree'
+                  size='sm'
+                  compact
                   onLabel={
                     node.presentDownload === 'downloadAndEdit'
                       ? 'Download and Edit'
@@ -2038,176 +2063,196 @@ class App extends Component<AppProps, AppState> {
                     this.changeApplet({ id: node.id, presentDownload })
                   }}
                   tooltip='Select download and edit options for students.'
-                  tooltipOptions={ttopts}
+                  tealTooltip
                   offLabel='No download'
                 />
                 {!this.state.isjupytereditnote[node.id] ? (
                   node.note &&
                   node.note.length > 0 && (
-                    <Button
+                    <FailsButton
                       label={node.note}
-                      className='p-button-text p-button-secondary fails-tree'
+                      variant='subtle'
+                      intent='secondary'
+                      compact
                       tooltip='Internal note'
-                      tooltipOptions={ttopts}
-                    ></Button>
+                      tealTooltip
+                    />
                   )
                 ) : (
                   <React.Fragment>
-                    <InputText
-                      value={this.state.jupytereditnote[node.id]}
-                      onChange={(e) =>
-                        this.setState((state) => {
-                          const toret = {
-                            jupytereditnote: state.jupytereditnote
+                    <TextInput
+                      size='sm'
+                      value={this.state.jupytereditnote[node.id] ?? ''}
+                      onChange={(e) => {
+                        const val = e.currentTarget.value
+                        this.setState((state) => ({
+                          jupytereditnote: {
+                            ...state.jupytereditnote,
+                            [node.id]: val
                           }
-                          toret.jupytereditnote[node.id] = e.target.value
-                          return toret
-                        })
-                      }
+                        }))
+                      }}
                       placeholder='Edit...'
-                      className='p-inputtext-sm'
-                    ></InputText>
-                    <Button
-                      icon='pi pi-save'
-                      className='p-button-text p-button-sm'
-                      iconPos='right'
+                    />
+                    <FailsButton
+                      icon={IconDeviceFloppy}
+                      variant='subtle'
+                      size='xs'
                       onClick={changeeditnote}
                     />
                   </React.Fragment>
                 )}
-                {!this.state.isjupytereditnote[node.id] && (
-                  <Button
-                    icon={
-                      node.note && node.note.length > 0
-                        ? 'pi pi-pencil'
-                        : 'pi pi-plus'
-                    }
-                    className='p-button-text p-button-sm'
-                    iconPos='right'
-                    onClick={starteditnote}
-                    tooltip='Add/Edit interal note'
-                    tooltipOptions={ttopts}
-                  />
-                )}
               </Fragment>
             )}
-            {((node.presentDownload === 'downloadAndEdit' && isStudent) ||
-              canEdit) && (
-              <Button
-                icon='pi pi-folder-open'
-                className='p-button-text p-button-sm p-button-danger'
-                iconPos='right'
-                tooltip='Edit notebook'
-                tooltipOptions={ttopts}
-                onClick={() => {
-                  if (!node.url) return
-                  fetch(node.url)
-                    .then(async (response) => {
-                      if (!response.ok)
-                        throw new Error(
-                          'Fetch failed with code: ' +
-                            response.status +
-                            ' ' +
-                            response.statusText
-                        )
-                      this.setState({
-                        jupyterDocument: {
-                          ...((await response.json()) as JupyterDocument),
-                          // eslint-disable-next-line camelcase
-                          nbformat_minor: 5
-                        },
-                        jupyterFilename: node.filename,
-                        ipynbuploadname: node.name || 'Dummy title',
-                        jupyterId: node.id,
-                        jupyteredit: true,
-                        jupyterRerunStartup: false,
-                        selectedJupyterApp: undefined
+            <span
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '2px',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {canEdit && !this.state.isjupytereditnote[node.id] && (
+                <FailsButton
+                  icon={
+                    node.note && node.note.length > 0 ? IconPencil : IconPlus
+                  }
+                  variant='subtle'
+                  size='xs'
+                  onClick={starteditnote}
+                  tooltip='Add/Edit interal note'
+                  tealTooltip
+                />
+              )}
+              {((node.presentDownload === 'downloadAndEdit' && isStudent) ||
+                canEdit) && (
+                <FailsButton
+                  icon={IconFolderOpen}
+                  variant='subtle'
+                  size='xs'
+                  intent='danger'
+                  tooltip='Edit notebook'
+                  tealTooltip
+                  onClick={() => {
+                    if (!node.url) return
+                    fetch(node.url)
+                      .then(async (response) => {
+                        if (!response.ok)
+                          throw new Error(
+                            'Fetch failed with code: ' +
+                              response.status +
+                              ' ' +
+                              response.statusText
+                          )
+                        this.setState({
+                          jupyterDocument: {
+                            ...((await response.json()) as JupyterDocument),
+                            // eslint-disable-next-line camelcase
+                            nbformat_minor: 5
+                          },
+                          jupyterFilename: node.filename,
+                          ipynbuploadname: node.name || 'Dummy title',
+                          jupyterId: node.id,
+                          jupyteredit: true,
+                          jupyterRerunStartup: false,
+                          selectedJupyterApp: undefined
+                        })
                       })
-                    })
-                    .catch((error) => {
-                      this.messages?.show({
-                        severity: 'error',
-                        summary: 'Download notebook failed',
-                        detail: String(error)
+                      .catch((error) => {
+                        showFailsToast({
+                          severity: 'error',
+                          summary: 'Download notebook failed',
+                          detail: String(error)
+                        })
                       })
-                    })
-                }}
-              />
-            )}
-            {((node.presentDownload &&
-              ['download', 'downloadAndEdit'].includes(node.presentDownload) &&
-              isStudent) ||
-              canEdit) && (
-              <a
-                href={node.url}
-                download={node.filename}
-                target='_blank'
-                rel='noopener noreferrer'
-                className='p-button p-component p-button-text p-button-sm p-button-danger p-button-icon-only'
-              >
-                <span className='p-button-icon p-c pi pi-download'></span>
-              </a>
-            )}
-            {canEdit && (
-              <Button
-                icon='pi pi-trash'
-                className='p-button-text p-button-sm p-button-danger'
-                iconPos='right'
-                tooltip='Delete notebook'
-                tooltipOptions={ttopts}
-                onClick={() => {
-                  confirmDialog({
-                    message:
+                  }}
+                />
+              )}
+              {((node.presentDownload &&
+                ['download', 'downloadAndEdit'].includes(
+                  node.presentDownload
+                ) &&
+                isStudent) ||
+                canEdit) && (
+                <ActionIcon
+                  component='a'
+                  href={node.url}
+                  download={node.filename}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  variant='subtle'
+                  color='failsDanger'
+                  size='sm'
+                  aria-label='Download notebook'
+                >
+                  <IconDownload size={18} stroke={1.5} />
+                </ActionIcon>
+              )}
+              {canEdit && (
+                <FailsButton
+                  icon={IconTrash}
+                  variant='subtle'
+                  size='xs'
+                  intent='danger'
+                  tooltip='Delete notebook'
+                  tealTooltip
+                  onClick={() => {
+                    this.openConfirm(
+                      'Confirm deletion',
                       'Do you really want to delete this notebook permanently? (Can not be undone!)',
-                    header: 'Confirm deletion',
-                    icon: 'pi pi-exclamation-triangle',
-                    accept: () => {
-                      this.patchLectureDetails({
-                        removeipynb: {
-                          id: node.id
-                        }
-                      })
-                    },
-                    reject: () => {} // do nothing
-                  })
-                }}
-              />
-            )}
+                      () => {
+                        this.patchLectureDetails({
+                          removeipynb: {
+                            id: node.id
+                          }
+                        })
+                      }
+                    )
+                  }}
+                />
+              )}
+            </span>
           </span>
         )
       }
       case 'app': {
         return (
-          <span className='p-buttonset'>
-            {
-              <Button
-                label={node.name}
-                className='p-button-text p-button-secondary'
-              ></Button>
-            }
+          <span
+            className='fails-buttonset'
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <FailsButton
+              label={node.name}
+              variant='subtle'
+              intent='secondary'
+              compact
+            />
             {canEdit && (
-              <ToggleButton
+              <FailsToggleButton
                 checked={!!node.presentToStudents}
-                className='p-button-text p-button-sm p-button-outlined fails-tree'
+                size='sm'
+                compact
                 onLabel='Show'
                 offLabel='Hide'
-                onChange={(e) => {
+                onChange={(val) => {
                   if (!node.ipynbid) return
                   this.changeApplet({
                     id: node.ipynbid,
-                    applets: [{ id: node.id, presentToStudents: e.value }]
+                    applets: [{ id: node.id, presentToStudents: val }]
                   })
                 }}
                 tooltip='Show or hide app for students outside of the lecture'
-                tooltipOptions={ttopts}
+                tealTooltip
               />
             )}
             {node.presentToStudents && isStudent && (
               <Fragment>
-                <Button
-                  icon='pi pi-play'
-                  className='p-button-text p-button-sm p-button-danger'
-                  iconPos='right'
+                <FailsButton
+                  icon={IconPlayerPlay}
+                  variant='subtle'
+                  size='xs'
+                  intent='danger'
                   onClick={() => {
                     if (!node.url) return
                     fetch(node.url)
@@ -2234,7 +2279,7 @@ class App extends Component<AppProps, AppState> {
                         })
                       })
                       .catch((error) => {
-                        this.messages?.show({
+                        showFailsToast({
                           severity: 'error',
                           summary: 'Download notebook failed',
                           detail: String(error)
@@ -2251,33 +2296,40 @@ class App extends Component<AppProps, AppState> {
         const newId = Math.random().toString(36).slice(2, 11)
         const fileInputRef = React.createRef<HTMLInputElement>()
         return (
-          <div>
-            <InputText
-              value={this.state.ipynbuploadname || ''}
-              onChange={(e) =>
-                this.setState((state) => {
-                  const toret = { ipynbuploadname: state.ipynbuploadname }
-                  toret.ipynbuploadname = e.target.value
-                  return toret
-                })
-              }
-              placeholder='Enter name for new or upload notebook ...'
-              tooltip='Name for new jupyter notebook'
-              tooltipOptions={ttopts}
-              className='p-inputtext-sm'
-              size={35}
-            ></InputText>
+          <div
+            className='fails-buttonset'
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <Tooltip
+              label='Name for new jupyter notebook'
+              position='top'
+              openDelay={1000}
+            >
+              <TextInput
+                size='xs'
+                style={{ minWidth: '18rem' }}
+                value={this.state.ipynbuploadname || ''}
+                onChange={(e) => {
+                  const val = e.currentTarget.value
+                  this.setState({ ipynbuploadname: val })
+                }}
+                placeholder='Enter name for new or upload notebook ...'
+              />
+            </Tooltip>
             {this.state.ipynbuploadname &&
               this.state.ipynbuploadname.toString().length > 0 && (
-                <Button
-                  icon='pi pi-file'
-                  className='p-button-rounded p-button-text'
+                <FailsButton
+                  icon={IconFile}
+                  variant='subtle'
+                  rounded
+                  size='xs'
                   tooltip='Create new jupyter notebook'
-                  tooltipOptions={ttopts}
+                  tealTooltip
                   onClick={() => {
                     const uploadName = this.state.ipynbuploadname?.trim()
                     if (!uploadName) {
-                      this.messages?.show({
+                      showFailsToast({
                         severity: 'error',
                         summary: 'Invalid notebook name',
                         detail: 'Please enter a non-empty notebook name.'
@@ -2316,15 +2368,18 @@ class App extends Component<AppProps, AppState> {
                 />
               )}
             {this.state.ipynbuploadname && (
-              <Button
-                icon='pi pi-upload'
-                className='p-button-rounded p-button-text'
-                tooltip='Upload jupyter notebook'
-                tooltipOptions={ttopts}
-                onClick={() => {
-                  fileInputRef?.current?.click()
-                }}
-              >
+              <Fragment>
+                <FailsButton
+                  icon={IconUpload}
+                  variant='subtle'
+                  rounded
+                  size='xs'
+                  tooltip='Upload jupyter notebook'
+                  tealTooltip
+                  onClick={() => {
+                    fileInputRef?.current?.click()
+                  }}
+                />
                 <input
                   ref={fileInputRef}
                   type='file'
@@ -2353,7 +2408,7 @@ class App extends Component<AppProps, AppState> {
                   hidden
                   accept='application/x-ipynb+json,.ipynb'
                 />
-              </Button>
+              </Fragment>
             )}
           </div>
         )
@@ -2364,58 +2419,8 @@ class App extends Component<AppProps, AppState> {
     }
   }
 
-  private lectureTemplate(node: TreeNode): React.ReactNode {
+  private lectureTemplate(node: LectureTreeNode): React.ReactNode {
     return <b>{node.label}</b>
-  }
-
-  // latex duplicate to lecture app, maybe move to other package
-  private maybeUseLatex(item: string): string | React.JSX.Element[] {
-    return this.detectLatex(item) ? this.convertToLatex(item) : item
-  }
-
-  private detectLatex(input: string): boolean {
-    return input.indexOf('$') !== -1
-  }
-
-  private convertToLatex(input: string): React.JSX.Element[] {
-    const retarray: React.JSX.Element[] = []
-    let secstart = 0
-    let seclatex = false
-    for (let curpos = 0; curpos < input.length; curpos++) {
-      const curchar = input.charAt(curpos)
-      if (curchar === '$') {
-        if (seclatex) {
-          const html = katex.renderToString(input.substring(secstart, curpos), {
-            throwOnError: false,
-            displayMode: false
-          })
-          retarray.push(
-            <span
-              key={'latex-' + retarray.length}
-              dangerouslySetInnerHTML={{ __html: html }}
-            ></span>
-          )
-          secstart = curpos + 1
-          seclatex = false
-        } else {
-          retarray.push(
-            <React.Fragment key={'latex-' + retarray.length}>
-              {input.substring(secstart, curpos - 1)}{' '}
-            </React.Fragment>
-          )
-          secstart = curpos + 1
-          seclatex = true
-        }
-      }
-    }
-
-    retarray.push(
-      <React.Fragment key={'latex-' + retarray.length}>
-        {input.substring(secstart, input.length)}{' '}
-      </React.Fragment>
-    )
-
-    return retarray
   }
 
   render(): React.JSX.Element {
@@ -2428,7 +2433,6 @@ class App extends Component<AppProps, AppState> {
         name: 'Pendel und andere langweilige Dinge',
         filename: 'pendelzeug.ipynb',
         type: 'notebook',
-        date: moment(),
         children: [
           {
             id: 'appid1',
@@ -2525,6 +2529,7 @@ class App extends Component<AppProps, AppState> {
 
     const lectdetail = this.state.lectdetail
     const experimental = this.state.decodedtoken?.appversion !== 'stable'
+    const isInstructor = !!this.state.decodedtoken?.role.includes('instructor')
     let running = false
     let bgpdfixed = false
     if (lectdetail) {
@@ -2666,7 +2671,7 @@ class App extends Component<AppProps, AppState> {
         name: el.name,
         filename: el.filename,
         type: 'notebook',
-        date: el.date ? moment(el.date) : undefined,
+        date: el.date ? dayjs(el.date) : undefined,
         children:
           el.applets?.map?.((applet) => ({
             id: applet.appid,
@@ -2688,30 +2693,91 @@ class App extends Component<AppProps, AppState> {
     const selLecture = this.state.selLecture
     const uaparser = new UAParser()
     const inIframe = window.location !== window.parent.location
+
+    type RouterDetailRow = NonNullable<
+      CloudStatusResponse['routerDetails']
+    >[number]
+    type LectureDetailRow = NonNullable<
+      CloudStatusResponse['lectureDetails']
+    >[number]
+
+    const routerColumns: PaginatedTableColumn<RouterDetailRow>[] = [
+      { key: 'region', field: 'region', header: 'Region' },
+      {
+        key: 'url',
+        field: 'url',
+        header: 'Server URL',
+        cellClassName: 'urlTableEntry'
+      },
+      { key: 'maxClients', field: 'maxClients', header: 'Max clients' },
+      { key: 'numClients', field: 'numClients', header: 'Clients' },
+      {
+        key: 'numLocalClients',
+        field: 'numLocalClients',
+        header: 'Local sending clients'
+      },
+      {
+        key: 'numRemoteClients',
+        field: 'numRemoteClients',
+        header: 'Remote sending clients'
+      },
+      {
+        key: 'numRouterClients',
+        field: 'numRouterClients',
+        header: 'Router clients'
+      },
+      {
+        key: 'primaryLectureNum',
+        field: 'primaryLectureNum',
+        header: 'Primary lectures'
+      },
+      {
+        key: 'isPrimary',
+        header: 'My primary router',
+        body: (rowData) => (rowData.isPrimary ? 'Yes' : 'No')
+      }
+    ]
+
+    const lectureColumns: PaginatedTableColumn<LectureDetailRow>[] = [
+      {
+        key: 'coursetitle',
+        field: 'coursetitle',
+        header: 'Course',
+        cellClassName: 'urlTableEntry'
+      },
+      {
+        key: 'title',
+        field: 'title',
+        header: 'Title',
+        cellClassName: 'urlTableEntry'
+      },
+      {
+        key: 'numberOfIdents',
+        field: 'numberOfIdents',
+        header: 'Active identities'
+      },
+      {
+        key: 'numberOfNotescreens',
+        field: 'numberOfNotescreens',
+        header: 'Number of notepads/screens'
+      },
+      { key: 'uuid', field: 'uuid', header: 'UUID' }
+    ]
+
+    const jupyterOptions = jupyterAppletOptions()
+
     return (
       <React.Fragment>
-        <Toast
-          ref={(el) => {
-            this.messages = el
-          }}
-          position='top-left'
-        />
-        <Dialog
-          header='Session renewal'
-          visible={
+        <Modal
+          title='Session renewal'
+          opened={
             this.state.showrenew !== false && this.state.showrenew < 60 * 1000
           }
-          closable={false}
-          onHide={() => {}}
-          footer={
-            this.state.showrenew !== false && this.state.showrenew > 0 ? (
-              <Button
-                label={'Renew token'}
-                className='p-m-2'
-                onClick={this.renewToken}
-              ></Button>
-            ) : null
-          }
+          withCloseButton={false}
+          closeOnClickOutside={false}
+          closeOnEscape={false}
+          onClose={() => {}}
+          centered
         >
           <div className='p-grid p-align-center'>
             <div className='p-col-3'>
@@ -2735,26 +2801,23 @@ class App extends Component<AppProps, AppState> {
               )}
             </div>
           </div>
-        </Dialog>
+          {this.state.showrenew !== false && this.state.showrenew > 0 && (
+            <Group justify='flex-end' mt='md'>
+              <FailsButton label='Renew token' onClick={this.renewToken} />
+            </Group>
+          )}
+        </Modal>
 
         {this.state.pdfgenerate && (
-          <Dialog
-            header={this.state.pdfgenerate.filetype + ' generation'}
-            closable={false}
-            onHide={() => {}}
-            style={{ width: '30vw' }}
-            visible={Boolean(this.state.pdfgenerate)}
-            footer={
-              this.state.pdfgenerate.pdf || this.state.pdfgenerate.zip ? (
-                <Button
-                  label='Download'
-                  className='p-m-2'
-                  onClick={this.downloadPDF}
-                ></Button>
-              ) : (
-                <span> Wait for download to finish..</span>
-              )
-            }
+          <Modal
+            title={this.state.pdfgenerate.filetype + ' generation'}
+            withCloseButton={false}
+            closeOnClickOutside={false}
+            closeOnEscape={false}
+            onClose={() => {}}
+            size='30vw'
+            opened={Boolean(this.state.pdfgenerate)}
+            centered
           >
             <div className='p-grid p-align-center'>
               <div className='p-col-3'>
@@ -2775,43 +2838,59 @@ class App extends Component<AppProps, AppState> {
                 </p>
               </div>
             </div>
-          </Dialog>
+            <Group justify='flex-end' mt='md'>
+              {this.state.pdfgenerate.pdf || this.state.pdfgenerate.zip ? (
+                <FailsButton label='Download' onClick={this.downloadPDF} />
+              ) : (
+                <span> Wait for download to finish..</span>
+              )}
+            </Group>
+          </Modal>
         )}
         {!this.state.token && <h2>No valid token!</h2>}
         {!this.state.lectdetail && <h2>Loading... or no token refresh!</h2>}
         {this.state.token && this.state.lectdetail && (
-          <div>
-            <div className='p-grid p-align-center'>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              height: '100vh',
+              overflow: 'hidden',
+              padding: '0 0.5rem'
+            }}
+          >
+            <div className='p-grid p-align-center' style={{ flexShrink: 0 }}>
               <div className='p-col-fixed' style={{ width: '150px' }}>
                 <img
                   src={experimental ? failsLogoExp : failsLogo}
                   alt='FAILS logo'
                 />
               </div>
-              <div className='p-col'>
+              <div className='p-col' style={{ color: '#212529' }}>
                 <h2 style={{ margin: '4px 0' }}>Course: {coursename}</h2>
                 <h3 style={{ margin: '2px 0' }}>
                   Lecture: {lecturename}{' '}
-                  {date ? '(' + moment(date).format('D.M.YYYY') + ')' : ''}
+                  {date ? '(' + dayjs(date).format('D.M.YYYY') + ')' : ''}
                 </h3>
                 <h4 style={{ margin: '2px 0' }}>
                   {this.state.editDisplaynames ? (
-                    <Fragment>
-                      <Chips
+                    <Group gap='xs' align='center' wrap='wrap'>
+                      <TagsInput
+                        style={{ minWidth: '16rem' }}
                         value={this.state.editDisplaynames}
-                        onChange={({ value }) => {
+                        onChange={(value) => {
                           if (
-                            (value?.length ?? 0) >= 1 &&
-                            value?.includes?.(displayname)
+                            value.length >= 1 &&
+                            value.includes(displayname)
                           ) {
                             this.setState({ editDisplaynames: value })
                           }
                         }}
                       />
-                      <Button
-                        icon='pi pi-save'
-                        className='p-button-text p-button-sm'
-                        iconPos='right'
+                      <FailsButton
+                        icon={IconDeviceFloppy}
+                        variant='subtle'
+                        size='sm'
                         tooltip='Save lecturer names'
                         onClick={async () => {
                           this.patchLectureDetails({
@@ -2820,27 +2899,27 @@ class App extends Component<AppProps, AppState> {
                           this.setState({ editDisplaynames: undefined })
                         }}
                       />
-                      <Button
-                        icon='pi pi-times'
-                        className='p-button-text p-button-sm'
-                        iconPos='right'
+                      <FailsButton
+                        icon={IconX}
+                        variant='subtle'
+                        size='sm'
                         tooltip='Cancel edit'
                         onClick={async () => {
                           this.setState({ editDisplaynames: undefined })
                         }}
                       />
-                    </Fragment>
+                    </Group>
                   ) : (
                     <Fragment>
                       {' '}
                       {displaynames}{' '}
                       {editlecturers &&
                         (lectdetail?.ownersdisplaynames?.length ?? 0) > 1 && (
-                          <Button
-                            icon='pi pi-pencil'
-                            className='p-button-text p-button-sm'
-                            iconPos='right'
-                            tooltip={'Edit lecturers'}
+                          <FailsButton
+                            icon={IconPencil}
+                            variant='subtle'
+                            size='xs'
+                            tooltip='Edit lecturers'
                             onClick={() => {
                               this.setState({
                                 editDisplaynames: lectdetail?.ownersdisplaynames
@@ -2855,70 +2934,102 @@ class App extends Component<AppProps, AppState> {
                 <h4 style={{ margin: '2px 0' }}>Hello {displayname}!</h4>
               </div>
             </div>
-            <ScrollPanel
-              style={{ width: '100%', height: '75vh' }}
+            <ScrollArea
+              style={{ width: '100%', flex: 1, minHeight: 0 }}
               className='appscroll'
+              type='auto'
+              scrollbars='y'
+              offsetScrollbars='y'
+              styles={{ content: { padding: '0.5rem' } }}
             >
               <div className='p-grid'>
                 <div className='p-col-12 p-md-6'>
                   <div className='p-grid'>
                     {startlecture && (
                       <div className='p-col-12 p-md-6'>
-                        <Card title='Start/Join lecture'>
+                        <FailsCard title='Start/Join lecture'>
                           <div className='p-d-flex p-flex-column'>
-                            <div className='p-mb-2'>
-                              Date: &nbsp;
-                              <Calendar
-                                value={date}
+                            <div
+                              className='p-mb-2'
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.5rem'
+                              }}
+                            >
+                              <span>Date:</span>
+                              <DatePickerInput
+                                value={
+                                  date ? dayjs(date).format('YYYY-MM-DD') : null
+                                }
                                 onChange={this.onChangeCalendar}
-                                showIcon
+                                valueFormat='DD.MM.YYYY'
+                                clearable={false}
+                                rightSection={
+                                  <IconCalendar
+                                    size={18}
+                                    stroke={1.5}
+                                    style={{ color: '#2196f3' }}
+                                  />
+                                }
+                                style={{ minWidth: '12rem' }}
                               />
                             </div>
                             <div className='p-mb-2'>
-                              <Button
-                                icon='pi pi-pencil'
-                                label='Notebook'
-                                className='p-m-2 p-p-1'
-                                onClick={
-                                  bgpdfixed
-                                    ? this.openNotebook
-                                    : this.openNotebookWarn
-                                }
-                              ></Button>
-                              <Button
-                                icon='pi pi-unlock'
-                                label='Unlock'
-                                className='p-m-2 p-p-1'
-                                onClick={(e) =>
-                                  this.setState({ logindia: true })
-                                }
-                              ></Button>
-                              {/*   <Button
-                            icon='pi pi-eye'
-                            label='Screencapture'
-                            className='p-m-2'
-                          ></Button> */}
+                              <Group gap='xs' wrap='wrap'>
+                                <FailsButton
+                                  icon={IconPencil}
+                                  label='Notebook'
+                                  onClick={
+                                    bgpdfixed
+                                      ? this.openNotebook
+                                      : this.openNotebookWarn
+                                  }
+                                />
+                                <FailsButton
+                                  icon={IconLockOpen}
+                                  label='Unlock'
+                                  onClick={() =>
+                                    this.setState({ logindia: true })
+                                  }
+                                />
+                              </Group>
                             </div>
                             <div className='p-mb-2'>
-                              <div className='p-grid'>
+                              <div className='p-grid p-align-center'>
                                 {bgpdfup && (
                                   <div className='p-col-2'>
-                                    <FileUpload
-                                      mode='basic'
-                                      name='bgpdfupload'
-                                      ref={this.bgpdfupload}
-                                      chooseOptions={{
-                                        icon: 'pi pi-fw pi-upload',
-                                        className:
-                                          'custom-choose-btn p-button-rounded p-button-text',
-                                        iconOnly: true
-                                      }}
-                                      auto
+                                    <FileButton
+                                      resetRef={this.bgpdfUploadReset}
                                       accept='application/pdf'
-                                      maxFileSize={20000000}
-                                      customUpload={true}
-                                      uploadHandler={this.uploadBgpdf}
-                                    />
+                                      onChange={(file) => {
+                                        if (!file) return
+                                        if (file.size > 20000000) {
+                                          showFailsToast({
+                                            severity: 'error',
+                                            summary: 'File too large',
+                                            detail:
+                                              'Maximum file size is 20 MB.'
+                                          })
+                                          this.bgpdfUploadReset.current?.()
+                                          return
+                                        }
+                                        this.uploadBgpdf({ files: [file] })
+                                      }}
+                                    >
+                                      {(props) => (
+                                        <ActionIcon
+                                          {...props}
+                                          variant='subtle'
+                                          color='failsPrimary'
+                                          radius='xl'
+                                          size='lg'
+                                          aria-label='Upload background PDF'
+                                        >
+                                          <IconUpload size={18} stroke={1.5} />
+                                        </ActionIcon>
+                                      )}
+                                    </FileButton>
                                   </div>
                                 )}
                                 <div className='p-col-8'>
@@ -2926,92 +3037,91 @@ class App extends Component<AppProps, AppState> {
                                 </div>{' '}
                                 {bgpdfrem && (
                                   <div className='p-col-2'>
-                                    <Button
-                                      icon='pi pi-times'
-                                      className='p-button-rounded p-button-danger p-button-text'
+                                    <FailsButton
+                                      icon={IconX}
+                                      rounded
+                                      intent='danger'
+                                      variant='subtle'
                                       onClick={() => {
                                         this.uploadBgpdf({})
                                       }}
-                                    ></Button>
+                                    />
                                   </div>
                                 )}
                               </div>
                             </div>
                           </div>
-                        </Card>
+                        </FailsCard>
                       </div>
                     )}
                     <div className='p-col-12 p-md-6'>
-                      <Card title='Get script'>
-                        <Button
-                          icon='pi pi-file'
-                          label='PDF color'
-                          className='p-m-2'
-                          onClick={() => this.pdfGenerate({ color: true })}
-                        ></Button>
-                        &nbsp;
-                        <Button
-                          icon='pi pi-file'
-                          label='PDF bw'
-                          className='p-m-2'
-                          onClick={() => this.pdfGenerate({ color: false })}
-                        ></Button>
-                        {this.state.haslectnotes && (
-                          <ToggleButton
-                            onIcon='pi pi-pencil'
-                            offIcon='pi pi-pencil'
-                            checked={this.state.incllectnotes}
-                            className='p-m-2 p-p-1'
-                            onLabel='with notes'
-                            offLabel='w/o notes'
-                            onChange={(e) =>
-                              this.setState({ incllectnotes: e.value })
-                            }
+                      <FailsCard title='Get script'>
+                        <Group gap='xs' wrap='wrap'>
+                          <FailsButton
+                            icon={IconFile}
+                            label='PDF color'
+                            onClick={() => this.pdfGenerate({ color: true })}
                           />
-                        )}
-                        {!this.state.haslectnotes && inIframe && (
-                          <Button
-                            className='p-button-text p-button-sm p-button-outlined'
-                            label='For your notes press here for fullpage FAILS window.'
-                            onClick={() =>
-                              window.open(this.getAppURL(), '_blank')
-                            }
+                          <FailsButton
+                            icon={IconFile}
+                            label='PDF bw'
+                            onClick={() => this.pdfGenerate({ color: false })}
                           />
-                        )}
-                      </Card>
+                          {this.state.haslectnotes && (
+                            <FailsToggleButton
+                              onIcon={IconPencil}
+                              offIcon={IconPencil}
+                              checked={this.state.incllectnotes}
+                              onLabel='with notes'
+                              offLabel='w/o notes'
+                              onChange={(val) =>
+                                this.setState({ incllectnotes: val })
+                              }
+                            />
+                          )}
+                          {!isInstructor &&
+                            this.state.haslectnotes === false &&
+                            inIframe && (
+                              <FailsButton
+                                variant='subtle'
+                                size='sm'
+                                label='For your notes press here for fullpage FAILS window.'
+                                onClick={() =>
+                                  window.open(this.getAppURL(), '_blank')
+                                }
+                              />
+                            )}
+                        </Group>
+                      </FailsCard>
                     </div>
                     {joinlecture && running && (
                       <div className='p-col-12 p-md-6'>
-                        <Card title='Lecture broadcast'>
-                          <ProgressSpinner
-                            style={{ width: '30px', height: '30px' }}
-                            strokeWidth='4'
-                            fill='#EEEEEE'
-                            animationDuration='2s'
-                          />
-                          <Button
-                            icon='pi pi-users'
-                            label='Join lecture'
-                            className='p-m-2'
-                            onClick={this.openStudentNotes}
-                          ></Button>
-                        </Card>
+                        <FailsCard title='Lecture broadcast'>
+                          <Group gap='sm' align='center'>
+                            <Loader size={30} color='failsPrimary' />
+                            <FailsButton
+                              icon={IconUsers}
+                              label='Join lecture'
+                              onClick={this.openStudentNotes}
+                            />
+                          </Group>
+                        </FailsCard>
                       </div>
                     )}
                     {joinlecture && !running && (
                       <div className='p-col-12 p-md-6'>
-                        <Card title='Lecture broadcast'>
+                        <FailsCard title='Lecture broadcast'>
                           During the lecture, you can enter here to watch the
                           live broadcast of the blackboard (including audio and
                           video in the beta test group). You can also add
                           annotations with a pen that can be included in the
                           generated pdfs.
-                        </Card>
+                        </FailsCard>
                       </div>
                     )}
                     {pictures && (
                       <div className='p-col-12 p-md-6'>
-                        <Card title='Pictures'>
+                        <FailsCard title='Pictures'>
                           <div className='p-grid'>
                             {picts.length > 0 && (
                               <div className='p-col-12'>
@@ -3028,44 +3138,61 @@ class App extends Component<AppProps, AppState> {
                             )}
 
                             <div className='p-col-12 p-md-6'>
-                              <FileUpload
-                                mode='basic'
-                                name='pictureupload'
-                                ref={this.pictureupload}
-                                chooseOptions={{ icon: 'pi pi-fw pi-upload' }}
-                                auto
+                              <FileButton
+                                resetRef={this.pictureUploadReset}
                                 accept='image/png,image/jpeg'
-                                maxFileSize={20000000}
-                                customUpload={true}
-                                uploadHandler={this.uploadPicture}
-                                chooseLabel='Upload picture...'
-                              />
+                                onChange={(file) => {
+                                  if (!file) return
+                                  if (file.size > 20000000) {
+                                    showFailsToast({
+                                      severity: 'error',
+                                      summary: 'File too large',
+                                      detail: 'Maximum file size is 20 MB.'
+                                    })
+                                    this.pictureUploadReset.current?.()
+                                    return
+                                  }
+                                  this.uploadPicture({ files: [file] })
+                                }}
+                              >
+                                {(props) => (
+                                  <Button
+                                    {...props}
+                                    color='failsPrimary'
+                                    leftSection={
+                                      <IconUpload size={18} stroke={1.5} />
+                                    }
+                                  >
+                                    Upload picture...
+                                  </Button>
+                                )}
+                              </FileButton>
                             </div>
                           </div>
-                        </Card>
+                        </FailsCard>
                       </div>
                     )}
                     <div className='p-col-12 p-md-6'>
-                      <Card title='Help and support'>
+                      <FailsCard title='Help and support'>
                         Read the documentation to get started: <br />
-                        <Button
-                          icon='pi pi-question'
-                          label='Documentation'
-                          className='p-m-2'
-                          onClick={() => {
-                            window.open(helpurl, '_blank')
-                          }}
-                        ></Button>
+                        <div className='p-my-2'>
+                          <FailsButton
+                            icon={IconQuestionMark}
+                            label='Documentation'
+                            onClick={() => {
+                              window.open(helpurl, '_blank')
+                            }}
+                          />
+                        </div>
                         {(this.state.support?.text && (
                           <div>{this.state.support?.text} </div>
                         )) ||
                           ''}
                         {this.state.support?.url && (
-                          <div>
-                            <Button
-                              icon='pi pi-info-circle'
+                          <div className='p-my-2'>
+                            <FailsButton
+                              icon={IconInfoCircle}
                               label='Support page'
-                              className='p-m-2'
                               onClick={(event) => {
                                 if (event.ctrlKey || event.metaKey) {
                                   this.setState({ hiddensupport: true })
@@ -3073,7 +3200,7 @@ class App extends Component<AppProps, AppState> {
                                   window.open(this.state.support?.url, '_blank')
                                 }
                               }}
-                            ></Button>
+                            />
                           </div>
                         )}
                         {this.state.hiddensupport && (
@@ -3082,23 +3209,22 @@ class App extends Component<AppProps, AppState> {
                               Uuid:{' '}
                               {this.state?.decodedtoken?.course?.lectureuuid}
                             </div>
-                            <div>
-                              <Button
-                                icon='pi pi-cloud-download'
+                            <div className='p-my-2'>
+                              <FailsButton
+                                icon={IconCloudDownload}
                                 label='RAW data'
-                                className='p-m-2'
                                 onClick={() => this.downloadRawData({})}
-                              ></Button>
+                              />
                             </div>
                             <div>
-                              <ToggleButton
+                              <FailsToggleButton
                                 onLabel='Experimental app'
                                 offLabel='Stable app'
                                 checked={
                                   this.state.requestappversion ===
                                   'experimental'
                                 }
-                                onChange={(e) =>
+                                onChange={() =>
                                   this.setToggleRequestAppversion()
                                 }
                               />{' '}
@@ -3107,13 +3233,13 @@ class App extends Component<AppProps, AppState> {
                               <br />
                               <MultiSelect
                                 value={this.state.requestfeatures}
-                                onChange={(e) => this.changeFeatures(e.value)}
-                                options={availFeatures}
-                                optionLabel='name'
-                                optionValue='id'
-                                display='chip'
+                                onChange={(val) => this.changeFeatures(val)}
+                                data={availFeatures.map((f) => ({
+                                  value: f.id,
+                                  label: f.name
+                                }))}
                                 placeholder='Select Features'
-                                className='w-full md:w-20rem'
+                                style={{ maxWidth: '20rem' }}
                               />
                               <br />
                               {this.state.decodedtoken &&
@@ -3134,23 +3260,22 @@ class App extends Component<AppProps, AppState> {
                             </div>
                           </Fragment>
                         )}
-                      </Card>
+                      </FailsCard>
                     </div>
                     {cloudstatus && (
                       <div className='p-col-12 p-md-6'>
-                        <Card title='Cloud status'>
-                          <Button
-                            icon='pi pi-cloud'
+                        <FailsCard title='Cloud status'>
+                          <FailsButton
+                            icon={IconCloud}
                             label='Open'
-                            className='p-m-2'
-                            onClick={(event) => {
+                            onClick={() => {
                               this.fetchCloudState()
                               this.setState({
                                 cloudstatus: true
                               })
                             }}
-                          ></Button>
-                        </Card>
+                          />
+                        </FailsCard>
                       </div>
                     )}
                   </div>
@@ -3159,129 +3284,108 @@ class App extends Component<AppProps, AppState> {
                   <div className='p-grid'>
                     {pastlectures && (
                       <div className='p-col-12'>
-                        <Card title='Other lectures'>
-                          <Tree
+                        <FailsCard title='Other lectures'>
+                          <FailsTree
                             value={lecturedata}
                             className='fails-tree-scrollable'
                             nodeTemplate={this.lectureTemplate}
                             selectionMode='single'
-                            selectionKeys={this.state.selLecture}
-                            onSelectionChange={(e) => {
-                              const val: unknown = e.value
-                              this.setState({
-                                selLecture: typeof val === 'string' ? val : null
-                              })
+                            selectionKey={this.state.selLecture}
+                            onSelectionChange={(val) => {
+                              this.setState({ selLecture: val })
                             }}
-                          ></Tree>
+                          />
                           {selLecture && (
-                            <div className='p-grid'>
+                            <Group gap='xs' wrap='wrap' mt='sm'>
                               {!bgpdfixed && (
-                                <div className='p-col-3'>
-                                  <Button
-                                    icon='pi pi-copy'
-                                    label='Copy'
-                                    className='p-m-2'
-                                    onClick={() =>
-                                      this.doCopy({
-                                        fromuuid: selLecture,
-                                        what: 'all'
-                                      })
-                                    }
-                                  ></Button>
-                                </div>
+                                <FailsButton
+                                  icon={IconCopy}
+                                  label='Copy'
+                                  onClick={() =>
+                                    this.doCopy({
+                                      fromuuid: selLecture,
+                                      what: 'all'
+                                    })
+                                  }
+                                />
                               )}
-                              <div className='p-col-3'>
-                                <Button
-                                  icon='pi pi-images'
-                                  label='Get pictures'
-                                  className='p-m-2'
+                              <FailsButton
+                                icon={IconPhoto}
+                                label='Get pictures'
+                                onClick={() =>
+                                  this.doCopy({
+                                    fromuuid: selLecture,
+                                    what: 'pictures'
+                                  })
+                                }
+                              />
+                              <FailsButton
+                                icon={IconTags}
+                                label='Get polls '
+                                onClick={() =>
+                                  this.doCopy({
+                                    fromuuid: selLecture,
+                                    what: 'polls'
+                                  })
+                                }
+                              />
+                              <FailsButton
+                                icon={IconSettings}
+                                label='Get jupyter'
+                                onClick={() =>
+                                  this.doCopy({
+                                    fromuuid: selLecture,
+                                    what: 'ipynbs'
+                                  })
+                                }
+                              />
+                              <FailsButton
+                                icon={IconFile}
+                                label='PDF'
+                                onClick={() =>
+                                  this.pdfGenerate({
+                                    color: true,
+                                    lectureuuid: selLecture
+                                  })
+                                }
+                              />
+                              {this.state.hiddensupport && (
+                                <FailsButton
+                                  icon={IconCloudDownload}
+                                  label='RAW'
                                   onClick={() =>
-                                    this.doCopy({
-                                      fromuuid: selLecture,
-                                      what: 'pictures'
-                                    })
-                                  }
-                                ></Button>
-                              </div>
-                              <div className='p-col-3'>
-                                <Button
-                                  icon='pi pi-tags'
-                                  label='Get polls '
-                                  className='p-m-2'
-                                  onClick={() =>
-                                    this.doCopy({
-                                      fromuuid: selLecture,
-                                      what: 'polls'
-                                    })
-                                  }
-                                ></Button>
-                              </div>
-                              <div className='p-col-3'>
-                                <Button
-                                  icon='pi pi-cog'
-                                  label='Get jupyter'
-                                  className='p-m-2'
-                                  onClick={() =>
-                                    this.doCopy({
-                                      fromuuid: selLecture,
-                                      what: 'ipynbs'
-                                    })
-                                  }
-                                ></Button>
-                              </div>
-                              <div className='p-col-3'>
-                                <Button
-                                  icon='pi pi-file'
-                                  label='PDF'
-                                  className='p-m-2'
-                                  onClick={() =>
-                                    this.pdfGenerate({
-                                      color: true,
+                                    this.downloadRawData({
                                       lectureuuid: selLecture
                                     })
                                   }
-                                ></Button>
-                              </div>
-                              {this.state.hiddensupport && (
-                                <div className='p-col-3'>
-                                  <Button
-                                    icon='pi pi-cloud-download'
-                                    label='RAW'
-                                    className='p-m-2'
-                                    onClick={() =>
-                                      this.downloadRawData({
-                                        lectureuuid: selLecture
-                                      })
-                                    }
-                                  ></Button>
-                                </div>
+                                />
                               )}
-                            </div>
+                            </Group>
                           )}
-                        </Card>
+                        </FailsCard>
                       </div>
                     )}
                     {polls && (
                       <div className='p-col-12'>
-                        <Card title='Polls'>
-                          <Tree
+                        <FailsCard title='Polls'>
+                          <FailsTree
                             value={polldata}
                             className='fails-tree-scrollable'
                             nodeTemplate={this.pollTemplate}
-                          ></Tree>
-                        </Card>
+                          />
+                        </FailsCard>
                       </div>
                     )}
                     {jupyter &&
                       (jupyterdata.length >= 1 || showemptyjupyter) && (
                         <div className='p-col-12'>
-                          <Card title='Jupyter notebooks and apps'>
-                            <Tree
+                          <FailsCard title='Jupyter notebooks and apps'>
+                            <FailsTree
                               value={jupyterdata}
                               className='fails-tree-scrollable'
                               nodeTemplate={this.jupyterTemplate}
-                            ></Tree>
-                          </Card>
+                            />
+                          </FailsCard>
                         </div>
                       )}
                   </div>
@@ -3289,11 +3393,39 @@ class App extends Component<AppProps, AppState> {
               </div>
               <div className='p-grid p-align-center'>
                 <div className='p-col-fixed' style={{ width: '300px' }}>
-                  <img
-                    src={experimental ? failsLogoLongExp : failsLogoLong}
-                    alt='About FAILS'
-                    style={{ cursor: 'pointer' }}
-                    onClick={(e) => this.copyingop?.toggle(e, null)}
+                  <FailsAboutPopover
+                    opened={this.state.aboutOpened}
+                    onChange={(opened) =>
+                      this.setState({ aboutOpened: opened })
+                    }
+                    position='top-start'
+                    withArrow
+                    arrowSize={10}
+                    target={
+                      <img
+                        src={experimental ? failsLogoLongExp : failsLogoLong}
+                        alt='About FAILS'
+                        style={{ cursor: 'pointer' }}
+                        onClick={() =>
+                          this.setState((s) => ({
+                            aboutOpened: !s.aboutOpened
+                          }))
+                        }
+                      />
+                    }
+                    logoSrc={experimental ? failsLogoExp : failsLogo}
+                    appLabel='App'
+                    version={import.meta.env.REACT_APP_VERSION}
+                    experimental={experimental}
+                    ossUrl='/static/oss'
+                    browserInfo={
+                      <React.Fragment>
+                        Browser: {uaparser.getBrowser().name} (Version:{' '}
+                        {uaparser.getBrowser().version}) with Engine:{' '}
+                        {uaparser.getEngine().name} (Version:{' '}
+                        {uaparser.getEngine().version})
+                      </React.Fragment>
+                    }
                   />
                 </div>
                 {this.state.dataProcessingAgreementURL && (
@@ -3320,70 +3452,26 @@ class App extends Component<AppProps, AppState> {
                   </div>
                 )}
               </div>
-              <OverlayPanel
-                ref={(el) => {
-                  this.copyingop = el
-                }}
-              >
-                <div className='p-grid'>
-                  <div className='p-col-3'>
-                    <img
-                      src={experimental ? failsLogoExp : failsLogo}
-                      alt='FAILS logo'
-                    />
-                  </div>
-                  <div className='p-col-9'>
-                    <h4>
-                      <b>FAILS</b> - components <br />
-                      (Fancy automated internet lecture system)
-                    </h4>
-                    Copyright (C) 2015-2017 (original FAILS), <br />
-                    2021- (FAILS Components) Marten Richter
-                  </div>
-                </div>
-                FAILS logo by chadkills <br />
-                Custom icons by icon_xpert786 and petedesignworks
-                <br /> <br />
-                Released under GNU Affero General Public License Version 3.{' '}
-                <br /> <br />
-                Download the source code from{' '}
-                <a href='https://github.com/fails-components'>
-                  https://github.com/fails-components
-                </a>{' '}
-                <br /> <br />
-                Build upon the shoulders of giants, see{' '}
-                <a href='/static/oss'> OSS attribution and licensing.</a>
-                <br /> <br />
-                App version {import.meta.env.REACT_APP_VERSION}{' '}
-                {experimental && <b>(Experimental version)</b>} <br /> Browser:{' '}
-                {uaparser.getBrowser().name} (Version:{' '}
-                {uaparser.getBrowser().version}) with Engine:{' '}
-                {uaparser.getEngine().name} (Version:{' '}
-                {uaparser.getEngine().version})
-              </OverlayPanel>
               {cloudstatus && (
-                <Dialog
-                  visible={Boolean(this.state.cloudstatus)}
-                  modal={true}
-                  closable={true}
-                  header={
-                    <Fragment>
-                      <h3>
-                        Current cloud status{' '}
-                        <Button
-                          icon='pi pi-refresh'
-                          className='p-button-text p-button-sm'
-                          iconPos='right'
-                          tooltip='Refresh data'
-                          onClick={() => {
-                            this.fetchCloudState()
-                          }}
-                        />{' '}
-                      </h3>
-                    </Fragment>
+                <Modal
+                  opened={Boolean(this.state.cloudstatus)}
+                  withCloseButton={true}
+                  size='90%'
+                  title={
+                    <Group gap='xs' align='center'>
+                      <h3 style={{ margin: 0 }}>Current cloud status</h3>
+                      <FailsButton
+                        icon={IconRefresh}
+                        variant='subtle'
+                        size='sm'
+                        tooltip='Refresh data'
+                        onClick={() => {
+                          this.fetchCloudState()
+                        }}
+                      />
+                    </Group>
                   }
-                  position='top'
-                  onHide={() => {
+                  onClose={() => {
                     if (!this.state.cloudstatus) return
                     this.setState({ cloudstatus: undefined })
                   }}
@@ -3392,114 +3480,60 @@ class App extends Component<AppProps, AppState> {
                     <Fragment>
                       <h4> Available AVS routers</h4>
                       {this.state.curcloudstate.routerDetails && (
-                        <DataTable
-                          value={this.state.curcloudstate.routerDetails}
-                          paginator
-                          rows={5}
-                          scrollable
-                          scrollHeight='flex'
+                        <PaginatedTable
+                          data={this.state.curcloudstate.routerDetails}
+                          columns={routerColumns}
+                          initialRows={5}
                           rowsPerPageOptions={[5, 10, 25, 50]}
-                          tableStyle={{ minWidth: '50rem' }}
-                        >
-                          <Column field='region' header='Region'></Column>
-                          <Column
-                            field='url'
-                            header='Server URL'
-                            bodyClassName='urlTableEntry'
-                          ></Column>
-                          <Column
-                            field='maxClients'
-                            header='Max clients'
-                          ></Column>
-                          <Column field='numClients' header='Clients'></Column>
-                          <Column
-                            field='numLocalClients'
-                            header='Local sending clients'
-                          ></Column>
-                          <Column
-                            field='numRemoteClients'
-                            header='Remote sending clients'
-                          ></Column>
-                          <Column
-                            field='numRouterClients'
-                            header='Router clients'
-                          ></Column>
-                          <Column
-                            field='primaryLectureNum'
-                            header='Primary lectures'
-                          ></Column>
-                          <Column
-                            field='isPrimary'
-                            header='My primary router'
-                            body={(rowData) =>
-                              rowData.isPrimary ? 'Yes' : 'No'
-                            }
-                          ></Column>
-                        </DataTable>
+                          minWidth='50rem'
+                        />
                       )}
                       <h4> Running lectures</h4>
                       {this.state.curcloudstate.lectureDetails && (
-                        <DataTable
-                          value={this.state.curcloudstate.lectureDetails}
-                          paginator
-                          rows={5}
-                          scrollable
-                          scrollHeight='flex'
+                        <PaginatedTable
+                          data={this.state.curcloudstate.lectureDetails}
+                          columns={lectureColumns}
+                          initialRows={5}
                           rowsPerPageOptions={[5, 10, 25, 50]}
-                          tableStyle={{ minWidth: '50rem' }}
-                        >
-                          <Column
-                            field='coursetitle'
-                            header='Course'
-                            bodyClassName='urlTableEntry'
-                          ></Column>
-                          <Column
-                            field='title'
-                            header='Title'
-                            bodyClassName='urlTableEntry'
-                          ></Column>
-                          <Column
-                            field='numberOfIdents'
-                            header='Active identities'
-                          ></Column>
-                          <Column
-                            field='numberOfNotescreens'
-                            header='Number of notepads/screens'
-                          ></Column>
-                          <Column field='uuid' header='UUID'></Column>
-                        </DataTable>
+                          minWidth='50rem'
+                        />
                       )}
                     </Fragment>
                   )}
                   {!this.state.curcloudstate && (
                     <Fragment> No cloud status retrieved</Fragment>
                   )}
-                </Dialog>
+                </Modal>
               )}
               {jupyter && (
-                <Dialog
-                  visible={this.state.jupyteredit}
-                  modal={true}
-                  closable={false}
-                  onHide={() => {}}
-                  position='top'
-                  className='jupyterDialog'
-                  header={
-                    <Fragment>
-                      <Button
+                <Modal
+                  opened={this.state.jupyteredit}
+                  withCloseButton={false}
+                  closeOnClickOutside={false}
+                  closeOnEscape={false}
+                  onClose={() => {}}
+                  size={this.state?.selectedJupyterApp?.appid ? 'auto' : '90%'}
+                  styles={{
+                    header: { paddingBottom: '0.3rem' },
+                    body: { overflowY: 'visible', paddingBottom: '0.5rem' }
+                  }}
+                  title={
+                    <Group gap='xs' align='center' wrap='wrap'>
+                      <FailsButton
                         label={
                           jupytersave
                             ? 'Edit Jupyter ' + this.state.jupyterFilename
                             : this.state.ipynbuploadname
                         }
                         style={{ fontWeight: 'bold' }}
-                        className='p-button-text p-button-secondary'
-                      ></Button>
+                        variant='subtle'
+                        intent='secondary'
+                      />
                       {this.state.jupyterState?.dirty && jupytersave && (
-                        <Button
-                          icon='pi pi-save'
-                          className='p-button-text p-button-sm'
-                          iconPos='right'
+                        <FailsButton
+                          icon={IconDeviceFloppy}
+                          variant='subtle'
+                          size='sm'
                           tooltip='Save jupyter notebook'
                           onClick={async () => {
                             if (this.jupyteredit.current) {
@@ -3512,10 +3546,10 @@ class App extends Component<AppProps, AppState> {
                       )}
                       {this.state.jupyterState?.dirty &&
                         !this.state.selectedJupyterApp && (
-                          <Button
-                            icon='pi pi-download'
-                            className='p-button-text p-button-sm'
-                            iconPos='right'
+                          <FailsButton
+                            icon={IconDownload}
+                            variant='subtle'
+                            size='sm'
                             tooltip='Download jupyter notebook'
                             onClick={async () => {
                               if (this.jupyteredit.current) {
@@ -3535,10 +3569,10 @@ class App extends Component<AppProps, AppState> {
                             }}
                           />
                         )}
-                      <Button
-                        icon='pi pi-play'
-                        className='p-button-text p-button-sm'
-                        iconPos='right'
+                      <FailsButton
+                        icon={IconPlayerPlay}
+                        variant='subtle'
+                        size='sm'
                         tooltip='Test restart kernel and reruns cell, this is done automatically during the lecture at startup!'
                         onClick={async () => {
                           if (this.jupyteredit.current) {
@@ -3548,18 +3582,16 @@ class App extends Component<AppProps, AppState> {
                           }
                         }}
                       />
-                      <Button
-                        icon='pi pi-times'
-                        className='p-button-text p-button-sm'
-                        iconPos='right'
+                      <FailsButton
+                        icon={IconX}
+                        variant='subtle'
+                        size='sm'
                         onClick={() => {
                           if (this.state.jupyterState?.dirty && jupytersave) {
-                            confirmDialog({
-                              message:
-                                'You have unsaved changes. Do you really want to exit?',
-                              header: 'Unsaved changes',
-                              icon: 'pi pi-exclamation-triangle',
-                              accept: () => {
+                            this.openConfirm(
+                              'Unsaved changes',
+                              'You have unsaved changes. Do you really want to exit?',
+                              () => {
                                 this.setState({
                                   jupyteredit: false,
                                   jupyterRerunStartup: false,
@@ -3568,9 +3600,8 @@ class App extends Component<AppProps, AppState> {
                                   jupyterId: undefined,
                                   ipynbuploadname: undefined
                                 })
-                              },
-                              reject: () => {} // do nothing
-                            })
+                              }
+                            )
                           } else {
                             this.setState({
                               jupyteredit: false,
@@ -3586,64 +3617,28 @@ class App extends Component<AppProps, AppState> {
                       {(this.state.jupyterState?.failsApp?.applets?.length ??
                         0) > 0 &&
                         jupytersave && (
-                          <Dropdown
-                            value={this.state.selectedJupyterApp}
-                            onChange={(e) => {
-                              this.setState({ selectedJupyterApp: e.value })
-                            }}
+                          <Select
+                            allowDeselect={false}
+                            comboboxProps={{ withinPortal: false }}
                             placeholder='Select an applet to test...'
-                            options={jupyterAppletOptions()}
-                            optionLabel='appname'
-                            appendTo='self'
+                            value={
+                              this.state.selectedJupyterApp?.appid ??
+                              '__edit_mode__'
+                            }
+                            data={jupyterOptions.map((opt) => ({
+                              value: opt.appid ?? '__edit_mode__',
+                              label: opt.appname
+                            }))}
+                            onChange={(val) => {
+                              const selected = jupyterOptions.find(
+                                (o) => (o.appid ?? '__edit_mode__') === val
+                              )
+                              this.setState({ selectedJupyterApp: selected })
+                            }}
                           />
                         )}
-                    </Fragment>
+                    </Group>
                   }
-                  footer={
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between'
-                      }}
-                    >
-                      <img
-                        src={powerByJupyterLogo}
-                        style={{ width: '120px', marginRight: '10px' }}
-                        alt='powered by jupyter logo'
-                      />
-                      <div
-                        style={{
-                          marginLeft: 'auto',
-                          wordWrap: 'break-word',
-                          textAlign: 'right'
-                        }}
-                      >
-                        Build upon the shoulders of giants, see{' '}
-                        <button
-                          onClick={() => {
-                            if (this.jupyteredit.current) {
-                              this.jupyterLicense()
-                            }
-                          }}
-                          className='link-button'
-                        >
-                          {' '}
-                          OSS attribution and licensing
-                        </button>
-                        of Jupyter Lite related code.
-                      </div>
-                    </div>
-                  }
-                  style={
-                    this.state?.selectedJupyterApp?.appid
-                      ? { width: 'fit-content', height: 'fit-content' }
-                      : { width: '90%', height: '90%' }
-                  }
-                  contentStyle={{
-                    overflowY: 'visible',
-                    paddingBottom: '0rem'
-                  }}
                 >
                   <JupyterEdit
                     editActivated={this.state.jupyteredit}
@@ -3668,12 +3663,49 @@ class App extends Component<AppProps, AppState> {
                       }))
                     }}
                   />
-                </Dialog>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      marginTop: '0.75rem'
+                    }}
+                  >
+                    <img
+                      src={powerByJupyterLogo}
+                      style={{ width: '120px', marginRight: '10px' }}
+                      alt='powered by jupyter logo'
+                    />
+                    <div
+                      style={{
+                        marginLeft: 'auto',
+                        wordWrap: 'break-word',
+                        textAlign: 'right'
+                      }}
+                    >
+                      Build upon the shoulders of giants, see{' '}
+                      <button
+                        onClick={() => {
+                          if (this.jupyteredit.current) {
+                            this.jupyterLicense()
+                          }
+                        }}
+                        className='link-button'
+                      >
+                        {' '}
+                        OSS attribution and licensing
+                      </button>
+                      of Jupyter Lite related code.
+                    </div>
+                  </div>
+                </Modal>
               )}
-              <Dialog
-                visible={Boolean(this.state.logindia)}
-                onHide={() => this.setState({ logindia: false })}
-                showHeader={false}
+              <Modal
+                opened={Boolean(this.state.logindia)}
+                onClose={() => this.setState({ logindia: false })}
+                withCloseButton={false}
+                centered
+                size='auto'
               >
                 <h3> Login window(s)</h3>
                 <div className='p-d-flex p-flex-column'>
@@ -3682,33 +3714,33 @@ class App extends Component<AppProps, AppState> {
                       <QRScan onScan={this.doAuth}></QRScan>
                     )}
                   </div>
-                  <div className='p-mb-2 p-as-centers'>
-                    <div className='p-inputgroup'>
-                      <InputText
+                  <div className='p-mb-2 p-as-center'>
+                    <Group gap='xs' wrap='nowrap'>
+                      <TextInput
                         placeholder='Login code'
                         value={this.state.logincode}
                         onChange={(e) =>
-                          this.setState({ logincode: e.target.value })
+                          this.setState({ logincode: e.currentTarget.value })
                         }
                       />
                       {this.state.logincode &&
                         this.state.logincode.length === 7 && (
-                          <Button
-                            icon='pi pi-unlock'
-                            className='p-button-success'
+                          <FailsButton
+                            icon={IconLockOpen}
+                            intent='success'
                             onClick={() => this.doAuth(this.state.logincode)}
                           />
                         )}
-                      <Button
-                        icon='pi pi-times'
-                        className='p-button-danger'
+                      <FailsButton
+                        icon={IconX}
+                        intent='danger'
                         onClick={() => this.setState({ logindia: false })}
                       />
-                    </div>
+                    </Group>
                   </div>
                 </div>
-              </Dialog>
-            </ScrollPanel>
+              </Modal>
+            </ScrollArea>
           </div>
         )}
       </React.Fragment>

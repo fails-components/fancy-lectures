@@ -16,9 +16,8 @@
     You should have received a copy of the GNU Affero General Public License
     along with this program.  If not, see <https://www.gnu.org/licenses/>.
 */
-// eslint-disable-next-line import/extensions
-import { Button } from 'primereact/button'
 import React, { Component } from 'react'
+import { FailsIconButton } from '../widgets/failsiconbutton.tsx'
 
 export interface ColorPickerToolbox {
   selectColor: (pickerid: number, color: string, size?: number) => void
@@ -53,24 +52,19 @@ export class ColorPickerButton extends Component<ColorPickerButtonProps> {
   }
 
   public render(): React.JSX.Element {
-    let addclass = ' '
-    if (this.props.addclass) addclass += this.props.addclass
-    const selbuttonclass = (cond: boolean, add?: string): string =>
-      cond
-        ? (add || '') +
-          'p-button-primary p-button-raised p-button-rounded tbChild' +
-          addclass
-        : 'p-button-secondary p-button-raised p-button-rounded tbChild' +
-          addclass
+    const btnClass = this.props.addclass
+      ? `tbChild ${this.props.addclass}`
+      : 'tbChild'
+    const color = this.props.selected ? 'failsPrimary' : 'failsSecondary'
 
     if (!this.props.strokecolor) {
       if (this.props.alpha > 0) {
         const size = this.props.size ?? 0
         const sizefac = this.props.sizefac ?? 1
         return (
-          <Button
+          <FailsIconButton
             icon={
-              <svg viewBox='-20 -20 40 40' width='100%' height='100%'>
+              <svg viewBox='-20 -20 40 40' width='24' height='24'>
                 {size < 15 && (
                   <circle
                     cx='0'
@@ -94,14 +88,15 @@ export class ColorPickerButton extends Component<ColorPickerButtonProps> {
             }
             key={2}
             onClick={this.onClick}
-            className={selbuttonclass(this.props.selected)}
+            color={color}
+            className={btnClass}
           />
         )
       } else
         return (
-          <Button
+          <FailsIconButton
             icon={
-              <svg viewBox='-20 -20 40 40' width='100%' height='100%'>
+              <svg viewBox='-20 -20 40 40' width='24' height='24'>
                 <line
                   x1='-10'
                   y1='-10'
@@ -122,14 +117,15 @@ export class ColorPickerButton extends Component<ColorPickerButtonProps> {
             }
             key={4}
             onClick={this.onClick}
-            className={selbuttonclass(this.props.selected)}
+            color={color}
+            className={btnClass}
           />
         )
     } else
       return (
-        <Button
+        <FailsIconButton
           icon={
-            <svg viewBox='-20 -20 40 40' width='100%' height='100%'>
+            <svg viewBox='-20 -20 40 40' width='24' height='24'>
               <rect
                 x='-10'
                 y='-10'
@@ -144,7 +140,8 @@ export class ColorPickerButton extends Component<ColorPickerButtonProps> {
           }
           key={4}
           onClick={this.onClick}
-          className={selbuttonclass(this.props.selected)}
+          color={color}
+          className={btnClass}
         />
       )
   }

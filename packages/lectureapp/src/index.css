@@ -48,16 +48,6 @@ code {
 }
 
 
-.teal-tooltip.p-tooltip.p-tooltip-top .p-tooltip-arrow {
-  border-top-color: var(--teal-500);
-}
-
-.teal-tooltip.p-tooltip .p-tooltip-arrow {
-  border-top-color: var(--teal-500);
-}
-.teal-tooltip.p-tooltip .p-tooltip-text {
-  background-color: var(--teal-500);
-}
 
 .fiIcon {
   fill: currentColor;
@@ -274,16 +264,6 @@ code {
   100% {opacity:1;}
 }
 
-.link-button {
-  background-color: transparent;
-  border: none;
-  cursor: pointer;
-  text-decoration: underline;
-  display: inline;
-  margin: 0;
-  padding: 0;
-}
-
 .magicPath {
   fill: #80ffff;
   animation: dash 15s linear infinite;
@@ -291,6 +271,8 @@ code {
   stroke-linecap: round;
   fill-opacity: 0.5;
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .selectedPath {
@@ -356,9 +338,6 @@ code {
   display:none !important;
 }
 
-.p-confirm-dialog-message {
-  white-space: pre-line;
-}
 
 
 
