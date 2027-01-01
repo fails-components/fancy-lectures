@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import eslint from 'vite-plugin-eslint'
-import topLevelAwait from 'vite-plugin-top-level-await'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import process from 'node:process'
@@ -46,8 +45,7 @@ export default defineConfig(() => {
         // Disable caching while you are debugging config issues
         cache: false,
         include: ['src/**/*.js', 'src/**/*.jsx', 'src/**/*.ts', 'src/**/*.tsx']
-      }),
-      topLevelAwait() /*,
+      }) /*,
       visualizer({
         open: true, // Automatically opens the report in your browser after build
         filename: 'bundle-stats-app.html',
@@ -56,7 +54,7 @@ export default defineConfig(() => {
       })*/
     ],
     worker: {
-      format: 'module'
+      format: 'es'
     },
     server: {
       port: 1001,
